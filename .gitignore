@@ -1,0 +1,25 @@
+# Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.apk
+*.aab
+.vs/
+.vscode/
+.idea/
+.DS_Store
+# Tests outside Unity
+!/Tools/**/*.csproj
+/Tools/**/bin/
+/Tools/**/obj/
+/Tools/**/out/

@@ -1,0 +1,1 @@
+{ "name": "HollowPlanet.Game", "rootNamespace": "HollowPlanet.Game", "references": ["HollowPlanet.Core", "Unity.InputSystem"], "autoReferenced": true }

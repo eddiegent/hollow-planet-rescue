@@ -13,12 +13,14 @@ namespace HollowPlanet.Game
         readonly Dictionary<Sfx, AudioClip> clips = new Dictionary<Sfx, AudioClip>();
         readonly AudioSource[] voices = new AudioSource[Voices];
         readonly AudioSource[] hums = new AudioSource[Hums];
-        readonly AudioSource cockpit, engine, alarm;
+        readonly AudioSource cockpit, engine, alarm, wind;
+        readonly AudioReverbFilter echo;
         readonly List<Enemy> nearest = new List<Enemy>();
         readonly GameSim sim;
         int next;
+        float depth;
 
-        public AudioDirector(GameSim sim, Transform root, Transform ship)
+        public AudioDirector(GameSim sim, Transform root, Transform ship, GameObject ears)
         {
             this.sim = sim;
             foreach (Sfx s in Enum.GetValues(typeof(Sfx)))
@@ -35,6 +37,14 @@ namespace HollowPlanet.Game
             engine.clip = clips[Sfx.EngineLoop]; engine.loop = true; engine.volume = 0f; engine.Play();
             alarm = Source("Alarm", ship, false);
             alarm.clip = clips[Sfx.AlarmLoop]; alarm.loop = true; alarm.volume = 0.16f;
+            wind = Source("Cave wind", ship, false);
+            wind.clip = clips[Sfx.CaveLoop]; wind.loop = true; wind.volume = 0f;
+
+            // Everything you hear gets an echo in the caves.
+            echo = ears.AddComponent<AudioReverbFilter>();
+            echo.reverbPreset = AudioReverbPreset.User;
+            echo.decayTime = 2.6f; echo.decayHFRatio = 0.5f; echo.reflectionsLevel = -600f; echo.reflectionsDelay = 0.03f; echo.reverbLevel = -200f;
+            echo.enabled = false;
         }
 
         static AudioSource Source(string name, Transform parent, bool spatial)
@@ -112,6 +122,13 @@ namespace HollowPlanet.Game
             float speed = Mathf.Clamp01(sim.Ship.Velocity.magnitude / Tuning.MaxSpeed);
             engine.volume = Mathf.Lerp(engine.volume, alive ? 0.1f + 0.22f * speed : 0f, Time.deltaTime * 4f);
             engine.pitch = 0.7f + 0.9f * speed;
+
+            depth = Mathf.MoveTowards(depth, sim.Planet.Depth(sim.Ship.Pos), Time.deltaTime * 1.5f);
+            bool below = depth > 0.01f;
+            if (below != wind.isPlaying) { if (below) wind.Play(); else wind.Stop(); }
+            wind.volume = 0.3f * depth;
+            if (echo.enabled != below) echo.enabled = below;
+            if (below) echo.room = Mathf.Lerp(-4000f, -900f, depth);
 
             bool danger = sim.Phase == Phase.Playing && sim.Shields == 1;
             if (danger != alarm.isPlaying) { if (danger) alarm.Play(); else alarm.Stop(); }

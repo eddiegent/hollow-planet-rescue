@@ -4,8 +4,7 @@ using UnityEngine;
 namespace HollowPlanet.Core
 {
     /// <summary>
-    /// A deep pit with a landing pad at the bottom. For now the pad is the base, and the gate under it is
-    /// sealed. The cave system will open behind it.
+    /// A deep crater with a hole in its floor that leads down into the caves.
     /// </summary>
     public struct CaveMouth
     {
@@ -19,7 +18,7 @@ namespace HollowPlanet.Core
         public float Radius;
     }
 
-    /// <summary>The planet's surface as a pure function: direction in, distance from the centre out.</summary>
+    /// <summary>The planet as pure functions: the surface (direction in, height out) and, with the caves, what is open and what is rock.</summary>
     public class PlanetShape
     {
         public const float Radius = 300f;
@@ -32,6 +31,12 @@ namespace HollowPlanet.Core
         // Which craters matter where, so finding the ground stays fast. One list per square on a cube around the planet.
         readonly Crater[][] near = new Crater[6 * Cells * Cells][];
         readonly int[] perm = new int[512];
+        /// <summary>The caves reach no further out than CaveTop except at the craters, and the ground is always between Shallow and Peak.</summary>
+        const float CaveTop = 275f, Shallow = 245f, Peak = 318f, Lip = 5f;
+        public const int CellCount = 6 * Cells * Cells;
+        /// <summary>More than the angle from a square's middle to its corner.</summary>
+        public const float CellReach = 1.5f / Cells;
+        public readonly Cave Cave;
 
         public PlanetShape(int seed)
         {
@@ -51,6 +56,7 @@ namespace HollowPlanet.Core
                 new CaveMouth { Dir = new Vector3(-0.7f, -0.3f, -0.8f).normalized, FloorRadius = 30f, RimRadius = 62f, Depth = 40f }
             };
             MakeCraters(rng);
+            Cave = new Cave(this);
         }
 
         void MakeCraters(System.Random rng)
@@ -63,25 +69,24 @@ namespace HollowPlanet.Core
                 if (!NearMouth(d, r * CraterReach + 4f)) Craters.Add(new Crater { Dir = d, Radius = r });
             }
             var found = new List<Crater>();
-            float reach = 1.5f / Cells; // more than the angle from a square's middle to its corner
             for (int k = 0; k < near.Length; k++)
             {
                 Vector3 mid = CellMiddle(k);
                 found.Clear();
                 foreach (Crater c in Craters)
-                    if (Geo.AngleDeg(mid, c.Dir) * Mathf.Deg2Rad < c.Radius * CraterReach / Radius + reach) found.Add(c);
+                    if (Geo.AngleDeg(mid, c.Dir) * Mathf.Deg2Rad < c.Radius * CraterReach / Radius + CellReach) found.Add(c);
                 near[k] = found.ToArray();
             }
         }
 
-        static Vector3 CellMiddle(int k)
+        public static Vector3 CellMiddle(int k)
         {
             int face = k / (Cells * Cells), i = k / Cells % Cells, j = k % Cells;
             float a = (i + 0.5f) / Cells * 2f - 1f, b = (j + 0.5f) / Cells * 2f - 1f, s = face % 2 == 0 ? 1f : -1f;
             return (face < 2 ? new Vector3(s, a, b) : face < 4 ? new Vector3(a, s, b) : new Vector3(a, b, s)).normalized;
         }
 
-        static int CellOf(Vector3 d)
+        public static int CellOf(Vector3 d)
         {
             float x = Mathf.Abs(d.x), y = Mathf.Abs(d.y), z = Mathf.Abs(d.z);
             int face; float a, b;
@@ -130,6 +135,90 @@ namespace HollowPlanet.Core
 
         public float Clearance(Vector3 pos) { return pos.magnitude - Height(pos.normalized); }
 
+        // ------------------------------------------------------------------ above and below ground
+
+        /// <summary>
+        /// Metres of free space around a spot, negative inside rock. In the open this is the height above the
+        /// ground, underground it is the distance to the nearest wall.
+        /// </summary>
+        public float Open(Vector3 pos, bool buildings = true)
+        {
+            float r = pos.magnitude;
+            if (r > Peak || (r > CaveTop && MouthAt(pos / r) < 0)) return Clearance(pos);
+            float cave = Cave.Open(pos, buildings);
+            return r < Shallow ? cave : Cave.Join(Clearance(pos), cave, Lip);
+        }
+
+        /// <summary>True below the level of the ground, which means in a cave.</summary>
+        public bool Underground(Vector3 pos)
+        {
+            float r = pos.magnitude;
+            return r < Shallow || (r < Peak && Clearance(pos) < -1f);
+        }
+
+        /// <summary>0 in the open, 1 deep in a cave.</summary>
+        public float Depth(Vector3 pos) { return pos.magnitude > Peak ? 0f : Geo.Smooth(4f, 26f, -Clearance(pos)); }
+
+        /// <summary>True when there is a hole here instead of ground.</summary>
+        public bool OverHole(Vector3 dir) { return MouthAt(dir) >= 0 && Open(dir * (Height(dir) - 1.5f)) > 0f; }
+
+        /// <summary>What you would land on, straight below.</summary>
+        public Vector3 Floor(Vector3 pos)
+        {
+            float r = pos.magnitude;
+            Vector3 dir = pos / r;
+            if (!Underground(pos))
+            {
+                if (!OverHole(dir)) return dir * Height(dir);
+                r = Mathf.Min(r, Height(dir));
+            }
+            for (int i = 0; i < 80; i++)
+            {
+                float open = Open(dir * r);
+                if (open < 0.05f) break;
+                r -= Mathf.Clamp(open * 0.8f, 0.05f, 6f);
+            }
+            return dir * r;
+        }
+
+        /// <summary>The way out of the rock from here.</summary>
+        public Vector3 Away(Vector3 p)
+        {
+            const float e = 0.7f;
+            return new Vector3(Open(p + Vector3.right * e) - Open(p - Vector3.right * e), Open(p + Vector3.up * e) - Open(p - Vector3.up * e),
+                Open(p + Vector3.forward * e) - Open(p - Vector3.forward * e)).normalized;
+        }
+
+        /// <summary>Moves something out of the rock until it has this much room. Returns the direction it was pushed, or zero.</summary>
+        public Vector3 Push(ref Vector3 pos, float room)
+        {
+            Vector3 n = Vector3.zero;
+            for (int i = 0; i < 5; i++)
+            {
+                float open = Open(pos);
+                if (open >= room) break;
+                n = Away(pos);
+                pos += n * (room - open + 0.01f);
+            }
+            return n;
+        }
+
+        /// <summary>True when rock is in the way of a straight line.</summary>
+        public bool Blocked(Vector3 a, Vector3 b)
+        {
+            Vector3 way = b - a;
+            float length = way.magnitude;
+            if (length < 0.01f) return false;
+            way = way / length;
+            for (float t = 0f; t < length;)
+            {
+                float open = Open(a + way * t);
+                if (open < 0f) return true;
+                t += Mathf.Clamp(open * 0.7f, 1f, 14f);
+            }
+            return false;
+        }
+
         public Vector3 Normal(Vector3 dir)
         {
             Vector3 u = Geo.AnyTangent(dir), v = Vector3.Cross(dir, u);
@@ -150,22 +239,17 @@ namespace HollowPlanet.Core
         /// <summary>Broad light and dark regions, from 0 (dark plains) to 1 (bright highlands).</summary>
         public float Tone(Vector3 dir) { return Mathf.Clamp01(0.62f + 0.9f * Noise(dir * 2.1f + Vector3.up * 7f) + 0.35f * Noise(dir * 5.3f)); }
 
-        /// <summary>Index of the base this spot belongs to, or -1.</summary>
-        public int BaseAt(Vector3 dir)
+        /// <summary>Index of the cave mouth whose crater this is in, or -1.</summary>
+        public int MouthAt(Vector3 dir)
         {
             for (int i = 0; i < Mouths.Length; i++)
                 if (Geo.AngleDeg(dir, Mouths[i].Dir) * Mathf.Deg2Rad * Radius < Mouths[i].RimRadius) return i;
             return -1;
         }
 
-        public CaveMouth NearestMouth(Vector3 dir)
-        {
-            CaveMouth best = Mouths[0];
-            foreach (CaveMouth m in Mouths) if (Vector3.Dot(m.Dir, dir) > Vector3.Dot(best.Dir, dir)) best = m;
-            return best;
-        }
+        public int NearestMouthIndex(Vector3 dir) { return Vector3.Dot(Mouths[0].Dir, dir) >= Vector3.Dot(Mouths[1].Dir, dir) ? 0 : 1; }
 
-        float Noise(Vector3 p)
+        public float Noise(Vector3 p)
         {
             int xi = Mathf.FloorToInt(p.x), yi = Mathf.FloorToInt(p.y), zi = Mathf.FloorToInt(p.z);
             float x = p.x - xi, y = p.y - yi, z = p.z - zi;

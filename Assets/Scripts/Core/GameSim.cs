@@ -147,10 +147,13 @@ namespace HollowPlanet.Core
                 if (dist > Tuning.AssistRange) continue;
                 Vector3 lead = (LeadPoint(from, e) - from).normalized;
                 float a = Geo.AngleDeg(dir, lead);
-                if (a < best) { best = a; result = lead; }
+                if (a < best && !Walled(from, e.Pos)) { best = a; result = lead; }
             }
             return result;
         }
+
+        /// <summary>True when a cave wall is between two spots.</summary>
+        bool Walled(Vector3 a, Vector3 b) { return (Planet.Underground(a) || Planet.Underground(b)) && Planet.Blocked(a, b); }
 
         void DamageShip()
         {
@@ -191,16 +194,36 @@ namespace HollowPlanet.Core
         {
             dropTimer -= dt;
             if (Aboard == 0 || dropTimer > 0f) return;
-            if (Planet.Clearance(Ship.Pos) > Tuning.DropClearance || Ship.Velocity.magnitude > Tuning.DropSpeed) return;
+            if (Ship.Velocity.magnitude > Tuning.DropSpeed) return;
+            int home = PadInReach;
+            // Outside, anywhere low will do except over the craters. In the caves, only a base.
+            if (home < 0 && (Planet.Clearance(Ship.Pos) > Tuning.DropClearance || Planet.MouthAt(Ship.Up) >= 0 || Planet.Underground(Ship.Pos))) return;
             Human h = Humans.Find(x => x.State == HumanState.Aboard);
             if (h == null) return;
             dropTimer = Tuning.DropInterval;
             Aboard--;
             h.State = HumanState.Walking;
             h.Heading = Geo.RandomDir(rng);
-            h.Pos = Planet.Ground(Ship.Pos + Ship.Right * Geo.Range(rng, -5f, 5f) + Ship.Heading * Geo.Range(rng, 6f, 12f));
-            AddScore(Tuning.DropPoints);
-            Emit(SimEventType.DropOff, h.Pos, Tuning.DropPoints);
+            h.Home = home;
+            if (home >= 0)
+            {
+                h.Trail = Human.Arrived;
+                h.Pos = Planet.Cave.Halls[home].Spot(Geo.Range(rng, -10f, 10f), Geo.Range(rng, -10f, 10f), 0f);
+            }
+            else h.Pos = Planet.Ground(Ship.Pos + Ship.Right * Geo.Range(rng, -5f, 5f) + Ship.Heading * Geo.Range(rng, 6f, 12f));
+            int points = home >= 0 ? Tuning.BasePoints : Tuning.DropPoints;
+            AddScore(points);
+            Emit(SimEventType.DropOff, h.Pos, points);
+        }
+
+        /// <summary>The base you can set people down at from here, or -1.</summary>
+        public int PadInReach
+        {
+            get
+            {
+                int i = Planet.Cave.PadBelow(Ship.Pos, 6f);
+                return i >= 0 && Ship.Pos.magnitude - Planet.Cave.Halls[i].Floor < Tuning.DropClearance + 4f ? i : -1;
+            }
         }
 
         // ------------------------------------------------------------------ smart bomb
@@ -219,7 +242,7 @@ namespace HollowPlanet.Core
             if (!Blast.Active) return;
             Blast.Radius += Tuning.BombSpeed * dt;
             foreach (Enemy e in Enemies)
-                if (e.Alive && (e.Pos - Blast.Center).magnitude < Blast.Radius) Kill(e);
+                if (e.Alive && (e.Pos - Blast.Center).magnitude < Blast.Radius && !Walled(Blast.Center, e.Pos)) Kill(e);
             foreach (Shot s in Shots)
                 if (!s.Friendly && (s.Pos - Blast.Center).magnitude < Blast.Radius) s.Alive = false;
             if (Blast.Radius >= Tuning.BombRange) Blast.Active = false;
@@ -237,7 +260,7 @@ namespace HollowPlanet.Core
             {
                 if (!h.CanBeHooked || (h.Pos - Ship.Pos).magnitude > Tuning.HookRange) continue;
                 float a = Geo.AngleDeg(dir, h.Pos - Ship.Pos);
-                if (a < bestAngle) { bestAngle = a; best = h; }
+                if (a < bestAngle && !Walled(Ship.Pos, h.Pos)) { bestAngle = a; best = h; }
             }
             return best;
         }
@@ -269,7 +292,7 @@ namespace HollowPlanet.Core
                         Grab(h);
                         return;
                     }
-                    if ((Hook.Pos - Ship.Pos).magnitude > Tuning.HookRange + 5f || Planet.Clearance(Hook.Pos) < 0f)
+                    if ((Hook.Pos - Ship.Pos).magnitude > Tuning.HookRange + 5f || Planet.Open(Hook.Pos) < 0f)
                     {
                         Hook.State = HookState.Reel;
                         Emit(SimEventType.HookMiss, Hook.Pos);
@@ -305,7 +328,7 @@ namespace HollowPlanet.Core
                 Enemy e = h.Carrier;
                 e.Target = null; e.State = EnemyState.Hunt; e.HuntTimer = Tuning.HuntTime; e.FireTimer = 0.8f;
             }
-            h.Carrier = null;
+            h.Carrier = null; h.Home = -1;
             h.State = HumanState.Hooked;
             h.Pos = Hook.Pos;
             Hook.Held = h; Hook.Target = null; Hook.State = HookState.Reel;
@@ -315,11 +338,19 @@ namespace HollowPlanet.Core
 
         /// <summary>
         /// The way to look for something: straight at it if nothing is in the way, or along the surface
-        /// if the planet is. Also gives the distance on that route.
+        /// or through the caves if the planet is. Also gives the distance on that route.
         /// </summary>
         public Vector3 WayTo(Vector3 pos, out float distance, out bool clear)
         {
             Vector3 to = pos - Ship.Pos;
+            if (Planet.Underground(Ship.Pos) || Planet.Underground(pos))
+            {
+                clear = !Planet.Blocked(Ship.Pos, pos);
+                distance = to.magnitude;
+                if (clear) return to / Mathf.Max(0.001f, distance);
+                Vector3 next = Planet.Cave.Route(Ship.Pos, pos, out distance) - Ship.Pos;
+                return next.sqrMagnitude < 0.01f ? Ship.Nose : next.normalized;
+            }
             clear = Geo.SegmentDistance(Ship.Pos, pos, Vector3.zero) > PlanetShape.Radius - 8f;
             if (clear) { distance = to.magnitude; return to / Mathf.Max(0.001f, distance); }
             distance = Geo.AngleDeg(Ship.Pos, pos) * Mathf.Deg2Rad * Ship.Pos.magnitude;
@@ -348,7 +379,8 @@ namespace HollowPlanet.Core
         {
             foreach (Human h in Humans)
             {
-                if (h.State == HumanState.Walking)
+                if (h.State == HumanState.Walking && h.Home >= 0) StepHome(h, dt);
+                else if (h.State == HumanState.Walking)
                 {
                     Vector3 up = h.Pos.normalized;
                     h.TurnTimer -= dt;
@@ -359,14 +391,7 @@ namespace HollowPlanet.Core
                     }
                     h.Heading = Geo.Tangent(h.Heading, up);
                     Vector3 next = (h.Pos + h.Heading * (Tuning.WalkSpeed * dt)).normalized;
-                    if (Planet.BaseAt(up) >= 0)
-                    {
-                        // People at a base stay on its floor. Only those who land on the slope walk down to it.
-                        CaveMouth m = Planet.NearestMouth(up);
-                        if (Geo.AngleDeg(next, m.Dir) * Mathf.Deg2Rad * PlanetShape.Radius > m.FloorRadius - 6f) h.Heading = Geo.Tangent(m.Dir, up);
-                        h.Pos = Planet.Ground((h.Pos + h.Heading * (Tuning.WalkSpeed * dt)).normalized);
-                    }
-                    else if (Planet.NearMouth(next, 2f) && !Planet.NearMouth(up, 2f)) h.Heading = -h.Heading;
+                    if (Planet.NearMouth(next, 2f) && !Planet.NearMouth(up, 2f)) h.Heading = -h.Heading;
                     else h.Pos = Planet.Ground(next);
                 }
                 else if (h.State == HumanState.Falling)
@@ -374,8 +399,11 @@ namespace HollowPlanet.Core
                     Vector3 up = h.Pos.normalized;
                     h.FallSpeed = Mathf.Min(Tuning.FallMaxSpeed, h.FallSpeed + Tuning.FallGravity * dt);
                     h.Pos -= up * (h.FallSpeed * dt);
-                    if (Planet.Clearance(h.Pos) > 0f) continue;
-                    h.Pos = Planet.Ground(h.Pos);
+                    if (Planet.Open(h.Pos) > 0.2f) continue;
+                    h.Pos = Planet.Floor(h.Pos);
+                    // Whoever lands in a crater runs down to the base by themselves.
+                    h.Home = Planet.Underground(h.Pos) ? Planet.NearestMouthIndex(h.Pos) : Planet.MouthAt(h.Pos.normalized);
+                    h.Trail = -1f;
                     if (h.FallHeight <= Tuning.SafeFall)
                     {
                         h.State = HumanState.Walking;
@@ -389,6 +417,55 @@ namespace HollowPlanet.Core
                     }
                 }
             }
+        }
+
+        /// <summary>Runs around the hole to the top of the shaft, down it, and then strolls about on the landing pad.</summary>
+        void StepHome(Human h, float dt)
+        {
+            Vector3 up = h.Pos.normalized;
+            Hall hall = Planet.Cave.Halls[h.Home];
+            Vector3[] path = Planet.Cave.Paths[h.Home];
+            if (h.Trail >= Human.Arrived)
+            {
+                h.TurnTimer -= dt;
+                if (h.TurnTimer <= 0f) { h.TurnTimer = Geo.Range(rng, 2f, 7f); h.Heading = Geo.Rotate(h.Heading, up, Geo.Range(rng, -70f, 70f)); }
+                h.Heading = Geo.Tangent(h.Heading, up);
+                if (Geo.AngleDeg(up, hall.Dir) * Mathf.Deg2Rad * hall.Floor > Cave.PadRadius - 4f) h.Heading = Geo.Tangent(hall.Dir, up);
+                h.Pos = (h.Pos + h.Heading * (Tuning.WalkSpeed * dt)).normalized * hall.Floor;
+                return;
+            }
+
+            float step = Tuning.RunSpeed * dt;
+            if (h.Trail < 0f)
+            {
+                if (Planet.Underground(h.Pos))
+                {
+                    // Fell straight into the shaft: go on from there.
+                    for (int i = 0; i < path.Length; i++)
+                        if (h.Trail < 0f || Geo.AngleDeg(path[i], up) < Geo.AngleDeg(path[(int)h.Trail], up)) h.Trail = i;
+                    return;
+                }
+                Vector3 lip = path[0].normalized, way = Geo.Tangent(lip, up);
+                if (Geo.AngleDeg(up, lip) * Mathf.Deg2Rad * PlanetShape.Radius < 22f) { h.Trail = 0f; return; }
+                // Turn aside until there is ground to run on.
+                float turn = 0f, sign = h.Id % 2 == 0 ? 1f : -1f;
+                while (turn < 170f && Planet.OverHole((h.Pos + Geo.Rotate(way, up, turn * sign) * 5f).normalized)) turn += 15f;
+                h.Heading = Geo.Rotate(way, up, turn * sign);
+                h.Pos = Planet.Ground(h.Pos + h.Heading * step);
+                return;
+            }
+
+            int at = Mathf.Min((int)h.Trail, path.Length - 2);
+            Vector3 along = path[at + 1] - path[at];
+            h.Trail += step / along.magnitude;
+            Vector3 goal = path[at] + along * Mathf.Min(1f, h.Trail - at);
+            h.Heading = Geo.Tangent(along, up);
+            // Join the middle of the path bit by bit, so nobody jumps sideways.
+            Vector3 aside = goal.normalized * h.Pos.magnitude - h.Pos;
+            Vector3 to = h.Pos + aside.normalized * Mathf.Min(aside.magnitude, step * 1.6f), floor = Planet.Floor(to + up * 2f);
+            // Slide down steep parts instead of dropping.
+            h.Pos = floor.normalized * Mathf.Max(floor.magnitude, h.Pos.magnitude - Tuning.SlideSpeed * dt);
+            if (h.Trail >= path.Length - 1.05f || Geo.AngleDeg(up, hall.Dir) * Mathf.Deg2Rad * hall.Floor < Cave.PadRadius - 5f) h.Trail = Human.Arrived;
         }
 
         // ------------------------------------------------------------------ enemies
@@ -483,7 +560,7 @@ namespace HollowPlanet.Core
             float bestAngle = 999f;
             foreach (Human h in Humans)
             {
-                if (h.State != HumanState.Walking || Planet.BaseAt(h.Pos.normalized) >= 0) continue; // bases are safe
+                if (h.State != HumanState.Walking || h.Home >= 0) continue; // at a base, or nearly there
                 bool taken = false;
                 foreach (Enemy o in Enemies) if (o != e && o.Alive && o.Target == h) { taken = true; break; }
                 if (taken) continue;
@@ -501,11 +578,33 @@ namespace HollowPlanet.Core
             Vector3 up = e.Pos.normalized;
             Vector3 to = Geo.Tangent(Ship.Pos, up);
             float t = Clock + e.Seed;
+            if (e.Kind == EnemyKind.Mutant && (Planet.Underground(Ship.Pos) || Planet.Underground(e.Pos))) { ChaseInside(e, speed, t, dt); return; }
             float away = Mathf.Clamp01((e.Pos - Ship.Pos).magnitude / 60f);
             Vector3 weave = Vector3.Cross(up, to) * (Mathf.Sin(t * 2.3f) * 45f * away);
             float radius = Ship.Pos.magnitude + Mathf.Sin(t * 1.7f) * 18f * away;
             radius = Mathf.Max(radius, Planet.Height(up) + 5f);
             e.Pos = Geo.StepOver(e.Pos, Ship.Pos + weave, speed * dt, radius, speed * 0.6f * dt);
+        }
+
+        /// <summary>Mutants follow you into the caves. Landers never do.</summary>
+        void ChaseInside(Enemy e, float speed, float t, float dt)
+        {
+            float length;
+            bool below = Planet.Underground(e.Pos), seen = !Planet.Blocked(e.Pos, Ship.Pos);
+            Vector3 goal = seen ? Ship.Pos : Planet.Cave.Route(e.Pos, Ship.Pos, out length), up = e.Pos.normalized;
+            int mouth = Planet.MouthAt(up);
+            if (!below && mouth < 0)
+            {
+                // Out in the open: cross the ground to the crater first.
+                e.Pos = Geo.StepOver(e.Pos, goal, speed * dt, Planet.Height(up) + 25f, speed * 0.6f * dt);
+                return;
+            }
+            speed = Mathf.Min(speed, Tuning.CaveChase + 0.6f * Mathf.Min(Wave, 10));
+            Vector3 way = (goal - e.Pos).normalized, side = Vector3.Cross(up, way);
+            way = (way + side * (0.35f * Mathf.Sin(t * 2.3f)) + up * (0.2f * Mathf.Sin(t * 1.7f))).normalized;
+            Vector3 pos = e.Pos + way * (speed * dt);
+            Planet.Push(ref pos, e.Radius * 0.8f);
+            e.Pos = pos;
         }
 
         void EnemyFire(Enemy e, float dt)
@@ -514,7 +613,9 @@ namespace HollowPlanet.Core
             Vector3 to = Ship.Pos - e.Pos;
             float dist = to.magnitude;
             if (e.FireTimer > 0f || dist > Tuning.EnemyRange || e.State == EnemyState.Carry) return;
-            if (Geo.SegmentDistance(e.Pos, Ship.Pos, Vector3.zero) < PlanetShape.Radius) return; // over the horizon
+            // Not over the horizon, and not through the walls of a cave.
+            if (Planet.Underground(e.Pos) || Planet.Underground(Ship.Pos)) { if (Planet.Blocked(e.Pos, Ship.Pos)) return; }
+            else if (Geo.SegmentDistance(e.Pos, Ship.Pos, Vector3.zero) < PlanetShape.Radius) return;
             e.FireTimer = Geo.Range(rng, 2.6f, 4.6f) / (1f + 0.08f * (Wave - 1)) * (e.Kind == EnemyKind.Mutant ? 0.8f : 1f);
             Vector3 dir = (to + Ship.Velocity * (0.5f * dist / Tuning.EnemyShotSpeed)).normalized;
             dir = (dir + Geo.RandomDir(rng) * 0.05f).normalized;
@@ -572,10 +673,10 @@ namespace HollowPlanet.Core
                     DamageShip();
                 }
 
-                if (s.Alive && Planet.Clearance(s.Pos) < 0f)
+                if (s.Alive && Planet.Open(s.Pos) < 0f)
                 {
                     s.Alive = false;
-                    if (s.Friendly) Emit(SimEventType.ShotHitGround, Planet.Ground(s.Pos));
+                    if (s.Friendly) Emit(SimEventType.ShotHitGround, Planet.Underground(s.Pos) ? before : Planet.Ground(s.Pos));
                 }
             }
         }

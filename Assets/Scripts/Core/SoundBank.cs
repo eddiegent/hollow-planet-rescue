@@ -6,7 +6,7 @@ namespace HollowPlanet.Core
     {
         Laser, Explosion, BigExplosion, EnemyShot, Warp, Abduct, Scream, Death, Mutate, HookOut, HookGrab, HookMiss, HookFull,
         Aboard, DropOff, Bomb, Empty, Hit, Flip, WaveStart, WaveClear, Extra, GameOver, Land, Click,
-        EngineLoop, LanderLoop, MutantLoop, AlarmLoop
+        EngineLoop, LanderLoop, MutantLoop, AlarmLoop, CaveLoop
     }
 
     /// <summary>
@@ -124,6 +124,9 @@ namespace HollowPlanet.Core
                     v.Square(0, 180 + 60 * Math.Sin(t * Tau * 6)) * 0.4 + v.Sine(1, 90) * 0.4);
                 case Sfx.MutantLoop: return Loop(0.8, (t, v) =>
                     (v.Saw(0, 130 + 70 * Math.Sin(t * Tau * 17)) * 0.6 + v.Square(1, 65) * 0.3) * (0.65 + 0.35 * Math.Sin(t * Tau * 9)));
+                // Air moving through the tunnels, with a low hollow note under it.
+                case Sfx.CaveLoop: return Loop(0.7, (t, v) =>
+                    v.Low(1, v.Low(0, v.Noise(), 260), 260) * (2.2 + 1.1 * Math.Sin(t * Tau * 0.5)) + v.Sine(2, 41) * 0.22 + v.Sine(3, 61.5) * 0.12 * (1 + Math.Sin(t * Tau)));
                 default: return Loop(0.7, (t, v) =>
                     v.Square(0, Frac(t * 2) < 0.5 ? 660 : 495) * 0.5 * (Frac(t * 4) < 0.7 ? 1 : 0));
             }

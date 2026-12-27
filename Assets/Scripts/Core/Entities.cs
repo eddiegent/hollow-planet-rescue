@@ -30,6 +30,11 @@ namespace HollowPlanet.Core
         public HumanState State;
         public Enemy Carrier;
         public float FallSpeed, FallHeight, TurnTimer;
+        /// <summary>The base this person is at or on the way to, or -1. Landers leave them alone.</summary>
+        public int Home = -1;
+        /// <summary>How far down the shaft they have run, in steps of the path. Negative before the shaft, Arrived at the base.</summary>
+        public float Trail = -1f;
+        public const float Arrived = 1e6f;
         public bool CanBeHooked { get { return State == HumanState.Falling || State == HumanState.Carried; } }
         public bool Alive { get { return State != HumanState.Dead; } }
     }
@@ -96,7 +101,9 @@ namespace HollowPlanet.Core
             Pitch = Mathf.Clamp(Pitch + steer.y * Tuning.PitchRate * dt, -Tuning.MaxPitch, Tuning.MaxPitch);
 
             float throttle = Mathf.Clamp(input.Throttle, -1f, 1f);
-            Vector3 wanted = Nose * (throttle * (throttle >= 0f ? Tuning.MaxSpeed : Tuning.ReverseSpeed))
+            // Caves are narrow, so the ship eases off by itself.
+            float top = Mathf.Lerp(Tuning.MaxSpeed, Tuning.CaveSpeed, planet.Depth(Pos));
+            Vector3 wanted = Nose * (throttle * (throttle >= 0f ? top : Tuning.ReverseSpeed))
                            + Right * (Mathf.Clamp(input.Strafe, -1f, 1f) * Tuning.StrafeSpeed);
             Velocity = Vector3.Lerp(Velocity, wanted, 1f - Mathf.Exp(-Tuning.Response * dt));
 
@@ -115,6 +122,19 @@ namespace HollowPlanet.Core
                 Velocity -= newUp * Mathf.Max(0f, Vector3.Dot(Velocity, newUp));
             }
             float floor = planet.Height(newUp) + Tuning.GroundGap;
+            if (radius < floor && (radius < floor - 12f || planet.MouthAt(newUp) >= 0))
+            {
+                // In or near a cave, where rock can be on any side.
+                Pos = newUp * radius;
+                Vector3 n = planet.Push(ref Pos, Tuning.GroundGap);
+                if (n.sqrMagnitude > 0.5f)
+                {
+                    float into = -Vector3.Dot(Velocity, n);
+                    if (into > 0f) { impact = into; Velocity += n * into; }
+                    Heading = Geo.Tangent(Heading, Up);
+                }
+                return impact;
+            }
             if (radius < floor)
             {
                 radius = floor;

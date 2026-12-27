@@ -59,6 +59,7 @@ namespace HollowPlanet.Game
         readonly Mesh[] walk = new Mesh[Models.StepFrames], flail = new Mesh[Models.StepFrames];
         readonly Transform handOpen, handClosed, rope, shockwave, stars;
         readonly ParticleSystem sparks;
+        Transform deep;
         MaterialPropertyBlock block = new MaterialPropertyBlock();
 
         public WorldView(GameSim sim, Look look, Transform root)
@@ -66,12 +67,7 @@ namespace HollowPlanet.Game
             this.sim = sim; this.look = look;
             foreach (MeshData part in Models.Planet(sim.Planet, 32)) Look.Thing("Ground", root, Look.ToMesh(part, "Ground"), look.Ground);
             Look.Thing("Rocks", root, Look.ToMesh(Models.Rocks(sim.Planet, 7), "Rocks"), look.Ground);
-            foreach (CaveMouth m in sim.Planet.Mouths)
-            {
-                Transform pad = Look.Thing("Base", root, Look.ToMesh(Models.Base(m.FloorRadius * 0.8f), "Base"), look.Base).transform;
-                pad.position = m.Dir * (PlanetShape.Radius - m.Depth);
-                pad.rotation = Quaternion.FromToRotation(Vector3.up, m.Dir);
-            }
+            BuildCaves(root);
 
             for (int i = 0; i < Models.StepFrames; i++)
             {
@@ -95,9 +91,35 @@ namespace HollowPlanet.Game
             sparks = MakeSparks(root);
         }
 
+        void BuildCaves(Transform root)
+        {
+            deep = new GameObject("Caves").transform;
+            deep.SetParent(root, false);
+            foreach (MeshData part in CaveWalls.Build(sim.Planet)) Look.Thing("Cave wall", CaveWalls.NearSurface(part) ? root : deep, Look.ToMesh(part, "Cave wall"), look.Ground);
+            Look.Thing("Cave lights", root, Look.ToMesh(Models.CaveLights(sim.Planet), "Cave lights"), look.Base);
+
+            Cave cave = sim.Planet.Cave;
+            Mesh shelter = Look.ToMesh(Models.Shelter(Cave.ShelterRadius), "Shelter");
+            foreach (Hall h in cave.Halls)
+            {
+                if (!h.HasBase) continue;
+                Transform pad = Look.Thing("Landing pad", deep, Look.ToMesh(Models.Pad(Cave.PadRadius, h.Floor), "Landing pad"), look.Base).transform;
+                pad.SetPositionAndRotation(h.Pad, Quaternion.LookRotation(h.Along, h.Dir));
+            }
+            foreach (Vector3 at in cave.Shelters)
+            {
+                // The doors face the landing pad.
+                Vector3 up = at.normalized, pad = Vector3.Dot(up, cave.Halls[0].Dir) > Vector3.Dot(up, cave.Halls[1].Dir) ? cave.Halls[0].Dir : cave.Halls[1].Dir;
+                Look.Thing("Shelter", deep, shelter, look.Base).transform.SetPositionAndRotation(at, Quaternion.LookRotation(Geo.Tangent(pad, up), up));
+            }
+        }
+
         public void Draw(Vector3 cameraPos)
         {
             stars.position = cameraPos;
+            // The deep parts cannot be seen from outside, so they are only drawn when you are in or near a crater.
+            bool near = sim.Planet.Underground(sim.Ship.Pos) || CaveWalls.FromMouth(sim.Planet, sim.Ship.Pos) < 150f;
+            if (deep.gameObject.activeSelf != near) deep.gameObject.SetActive(near);
             float t = Time.time;
 
             humans.Begin(); shadows.Begin();
@@ -105,7 +127,7 @@ namespace HollowPlanet.Game
             {
                 if (h.State == HumanState.Aboard || !h.Alive) continue;
                 bool air = h.State != HumanState.Walking;
-                int frame = (int)((t * (air ? 1.6f : 0.95f) + h.Id * 0.37f) * Models.StepFrames) % Models.StepFrames;
+                int frame = (int)((t * (air || (h.Home >= 0 && h.Trail < Human.Arrived) ? 1.6f : 0.95f) + h.Id * 0.37f) * Models.StepFrames) % Models.StepFrames;
                 Transform tr = humans.Get(h.Id, air ? flail[frame] : walk[frame]);
                 Vector3 up = h.Pos.normalized;
                 Quaternion q = Quaternion.LookRotation(Geo.Tangent(h.Heading, up), up);
@@ -159,11 +181,23 @@ namespace HollowPlanet.Game
         /// <summary>A soft shadow straight below. It shows how high things are.</summary>
         void Shade(int id, Vector3 pos, float size)
         {
-            float height = sim.Planet.Clearance(pos);
-            if (height > 70f || height < -1f) return;
-            Vector3 up = pos.normalized, normal = sim.Planet.Normal(up);
+            PlanetShape planet = sim.Planet;
+            float height = planet.Clearance(pos);
+            Vector3 up = pos.normalized, floor, normal;
+            if (height < -1f || (height < 70f && planet.OverHole(up)))
+            {
+                floor = planet.Floor(pos);
+                height = pos.magnitude - floor.magnitude;
+                if (height > 70f) return;
+                normal = planet.Away(floor);
+            }
+            else
+            {
+                if (height > 70f) return;
+                floor = planet.Ground(up); normal = planet.Normal(up);
+            }
             Transform s = shadows.Get(id);
-            s.SetPositionAndRotation(sim.Planet.Ground(up) + normal * 0.25f, Quaternion.FromToRotation(Vector3.up, normal));
+            s.SetPositionAndRotation(floor + normal * 0.25f, Quaternion.FromToRotation(Vector3.up, normal));
             s.localScale = Vector3.one * (size * (1f - height / 110f));
         }
 

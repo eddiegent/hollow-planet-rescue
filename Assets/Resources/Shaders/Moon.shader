@@ -1,4 +1,6 @@
-// Cratered rock. One small texture holds slopes and brightness, and is wrapped around the planet from three
+// Cratered rock, and the walls of the caves, which are lit by the ship's own lights and by lamps.
+// Vertex colours: red is the tone, green is lamp light, blue is how far underground it is.
+// One small texture holds slopes and brightness, and is wrapped around the planet from three
 // sides at two sizes, so there are no seams and it stays sharp up close.
 Shader "HollowPlanet/Moon"
 {
@@ -7,6 +9,7 @@ Shader "HollowPlanet/Moon"
         _MainTex ("Slopes (RG) and tone (B)", 2D) = "gray" {}
         _Color ("Brightest ground", Color) = (0.42,0.41,0.4,1)
         _Shade ("Ground in shadow", Color) = (0.06,0.07,0.12,1)
+        _Rock ("Brightest cave wall", Color) = (0.35,0.42,0.49,1)
         _FogColor ("Space", Color) = (0,0,0,1)
         _FogEnd ("Fade distance", Float) = 600
     }
@@ -30,12 +33,12 @@ Shader "HollowPlanet/Moon"
             };
             struct v2f
             {
-                float4 pos : SV_POSITION; float tone : TEXCOORD0; float3 world : TEXCOORD1; float3 normal : TEXCOORD2;
+                float4 pos : SV_POSITION; float3 cave : TEXCOORD0; float3 world : TEXCOORD1; float3 normal : TEXCOORD2;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
             sampler2D _MainTex;
-            float4 _Color, _Shade, _FogColor;
+            float4 _Color, _Shade, _Rock, _FogColor;
             float _FogEnd;
 
             v2f vert (appdata v)
@@ -45,7 +48,7 @@ Shader "HollowPlanet/Moon"
                 UNITY_INITIALIZE_OUTPUT(v2f, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.tone = v.color.r;
+                o.cave = v.color.rgb;
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 return o;
@@ -69,9 +72,15 @@ Shader "HollowPlanet/Moon"
                 n = normalize(n + broad.xyz * 1.5 + fine.xyz * 1.1);
 
                 float light = saturate(dot(n, SunDirection(i.world)) * 1.3 - 0.05);
-                float tone = saturate(lerp(0.5, 1.0, i.tone) * (broad.w + 0.38) * (0.62 + 0.62 * fine.w));
+                float tone = saturate(lerp(0.5, 1.0, i.cave.r) * (broad.w + 0.38) * (0.62 + 0.62 * fine.w));
                 float3 col = lerp(_Shade.rgb, _Color.rgb, light) * tone;
-                col = lerp(col, _FogColor.rgb, saturate(distance(_WorldSpaceCameraPos, i.world) / _FogEnd) * 0.6);
+                float3 eye = _WorldSpaceCameraPos - i.world;
+                float away = length(eye);
+                // The ship's lights fade with distance. The lamps do not, so they show where the tunnel goes.
+                float head = saturate(dot(n, eye / max(away, 0.001)) * 1.15 + 0.1) * exp(-away / 85);
+                float3 lit = lerp(_Shade.rgb, _Rock.rgb, saturate(0.06 + head * 0.6 + i.cave.g * (0.6 + 0.4 * light))) * tone;
+                col = lerp(max(col, _Rock.rgb * tone * i.cave.g * 0.9), lit, i.cave.b);
+                col = lerp(col, _FogColor.rgb, saturate(away / _FogEnd) * 0.6);
                 return float4(col, 1);
             }
             ENDCG

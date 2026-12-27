@@ -247,21 +247,27 @@ namespace HollowPlanet.Core
                 {
                     Vector3 d = (a * ((float)(n - i - j) / n) + b * ((float)i / n) + c * ((float)j / n)).normalized;
                     float tone = shape.Tone(d);
-                    m.Vert(shape.Ground(d), shape.Normal(d), new Color(tone, tone, tone, 1f), Vector3.zero);
+                    m.Vert(shape.Ground(d), shape.Normal(d), new Color(tone, CaveWalls.MouthGlow(shape, d), 0f, 1f), Vector3.zero);
                 }
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n - i; j++)
                 {
                     int p = Row(i, n) + j, q = Row(i + 1, n) + j;
-                    m.FaceOut(p, q, p + 1, m.Verts[p]);
-                    if (j < n - i - 1) m.FaceOut(q, q + 1, p + 1, m.Verts[p]);
+                    if (!InMouth(shape, m, p, q, p + 1)) m.FaceOut(p, q, p + 1, m.Verts[p]);
+                    if (j < n - i - 1 && !InMouth(shape, m, q, q + 1, p + 1)) m.FaceOut(q, q + 1, p + 1, m.Verts[p]);
                 }
             return m;
         }
 
+        /// <summary>The cave walls carry on over the floor of the crater, so the ground is left out there.</summary>
+        static bool InMouth(PlanetShape shape, MeshData m, int a, int b, int c)
+        {
+            return CaveWalls.FromMouth(shape, m.Verts[a]) < CaveWalls.Cut && CaveWalls.FromMouth(shape, m.Verts[b]) < CaveWalls.Cut && CaveWalls.FromMouth(shape, m.Verts[c]) < CaveWalls.Cut;
+        }
+
         static int Row(int i, int n) { return i * (n + 1) - i * (i - 1) / 2; }
 
-        /// <summary>Boulders. They give a sense of speed close to the ground.</summary>
+        /// <summary>Boulders. Red is the tone, like the ground. They give a sense of speed close to the ground.</summary>
         public static MeshData Rocks(PlanetShape shape, int seed)
         {
             var rng = new System.Random(seed);
@@ -275,7 +281,7 @@ namespace HollowPlanet.Core
                 Vector3 at = shape.Ground(d) + d * (r * 0.15f);
                 Vector3 x = Geo.RandomDir(rng), y = Geo.AnyTangent(x), z = Vector3.Cross(x, y);
                 float sx = r * Geo.Range(rng, 0.7f, 1.2f), sy = r * Geo.Range(rng, 0.5f, 0.9f), sz = r * Geo.Range(rng, 0.7f, 1.1f), tone = Geo.Range(rng, 0.45f, 0.9f);
-                var c = new Color(tone, tone, tone, 1f);
+                var c = new Color(tone, 0f, 0f, 1f);
                 foreach (Vector3[] f in ball)
                 {
                     var p = new Vector3[3];
@@ -287,28 +293,98 @@ namespace HollowPlanet.Core
             return m;
         }
 
-        /// <summary>Landing pad on top of a sealed gate, at the bottom of a pit. Sits at the origin facing +Y.</summary>
-        public static MeshData Base(float radius)
+        /// <summary>A landing pad with lights. The origin is on top of it, in the middle, facing +Y.</summary>
+        public static MeshData Pad(float radius, float floor)
         {
             var s = new Solid();
-            s.Turn(Frame.World, 36, Solid.Main, false, 1f, 1f, P(0f, -4f), P(radius, -4f), P(radius, 0.8f), P(radius * 0.93f, 1.2f), P(0f, 1.2f));
-            var lamp = new Color(1f, 1f, 1f, 1f);
+            s.Turn(Frame.World, 36, Solid.Main, false, 1f, 1f, P(0f, -4f), P(radius * 1.06f, -4f), P(radius * 1.06f, -0.5f), P(radius, 0f), P(0f, 0f));
             s.Rim = false;
-            s.Pipe(Circle(radius * 0.9f, 1.25f, 40), 0.35f, 6, true, lamp);
-            s.Pipe(Circle(radius * 0.42f, 1.25f, 30), 0.35f, 6, true, lamp);
+            s.Pipe(Circle(radius * 0.92f, 0.03f, 40), 0.3f, 6, true, Lamp);
+            s.Pipe(Circle(radius * 0.42f, 0.03f, 30), 0.3f, 6, true, Lamp);
             for (int i = 0; i < 6; i++)
             {
                 float a = Mathf.PI * 2f * i / 6f;
                 Vector3 d = V(Mathf.Sin(a), 0f, Mathf.Cos(a));
-                s.Bar(d * radius * 0.48f + V(0f, 1.2f, 0f), d * radius * 0.84f + V(0f, 1.2f, 0f), 0.5f, 0.5f, i % 2 == 0 ? lamp : Solid.Metal);
+                s.Bar(d * radius * 0.48f, d * radius * 0.84f, 0.5f, 0.3f, i % 2 == 0 ? Lamp : Solid.Metal);
             }
             s.Rim = true;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 4; i++)
             {
-                float a = Mathf.PI * 2f * (i + 0.5f) / 3f;
-                Vector3 d = V(Mathf.Sin(a), 0f, Mathf.Cos(a)) * (radius * 0.97f);
-                s.Rod(d, d + V(0f, 7f, 0f), 0.7f, 0.4f, Solid.Main, 10);
-                s.Ball(d + V(0f, 7.6f, 0f), 0.9f, lamp, 1f, 1f, 1f, 12);
+                float a = Mathf.PI * 2f * (i + 0.5f) / 4f;
+                Post(s, V(Mathf.Sin(a), 0f, Mathf.Cos(a)) * (radius * 1.03f), 5f);
+            }
+            // The floor of a hall curves like the planet does.
+            for (int i = 0; i < s.Mesh.Verts.Count; i++)
+            {
+                Vector3 v = s.Mesh.Verts[i];
+                s.Mesh.Verts[i] = V(v.x, v.y - (v.x * v.x + v.z * v.z) / (2f * floor), v.z);
+            }
+            return s.Mesh;
+        }
+
+        static readonly Color Lamp = new Color(1f, 1f, 1f, 1f);
+
+        static void Post(Solid s, Vector3 at, float tall)
+        {
+            s.Rod(at - V(0f, 2f, 0f), at + V(0f, tall, 0f), 0.6f, 0.35f, Solid.Main, 10);
+            s.Ball(at + V(0f, tall + 0.6f, 0f), 0.9f, Lamp, 1f, 1f, 1f, 12);
+        }
+
+        /// <summary>A round shelter with a door and lit windows. The door faces +Z.</summary>
+        public static MeshData Shelter(float radius)
+        {
+            var s = new Solid();
+            s.Turn(Frame.World, 28, Solid.Accent, false, 1f, 1f, P(0f, -3f), P(radius * 1.04f, -3f), P(radius * 1.04f, 0.7f), P(radius * 0.97f, 0.9f), P(0f, 0.9f));
+            s.Ball(Vector3.zero, radius, Solid.Main, 1f, 0.92f, 1f, 28);
+            s.Rim = false;
+            for (int i = 1; i < 9; i++)
+            {
+                // Windows sit on the curve of the wall, all round except at the door.
+                float a = Mathf.PI * 2f * i / 9f, up = 0.42f;
+                Vector3 n = V(Mathf.Sin(a) * Mathf.Cos(up), Mathf.Sin(up), Mathf.Cos(a) * Mathf.Cos(up)), side = V(Mathf.Cos(a), 0f, -Mathf.Sin(a));
+                s.Box(n * (radius * 0.985f), side * 0.85f, Vector3.Cross(n, side) * 0.5f, n * 0.12f, Lamp);
+            }
+            s.Pipe(Circle(radius * 0.62f, radius * 0.74f, 28), 0.14f, 6, true, Solid.Accent);
+            s.Box(V(0f, 1.9f, radius * 0.93f), 3.4f, 4.6f, 1.4f, Solid.Accent);
+            s.Box(V(0f, 1.8f, radius * 0.93f + 0.68f), 2.5f, 3.8f, 0.12f, Solid.Black);
+            s.Box(V(0f, 4f, radius * 0.93f + 0.75f), 2.5f, 0.3f, 0.12f, Lamp);
+            s.Rod(V(0f, radius * 0.9f, 0f), V(0f, radius * 1.25f, 0f), 0.18f, 0.08f, Solid.Steel, 6);
+            s.Ball(V(0f, radius * 1.27f, 0f), 0.35f, Lamp, 1f, 1f, 1f, 8);
+            return s.Mesh;
+        }
+
+        /// <summary>Direction of a lamp at the edge of a cave mouth. Number 0 is where the ramp starts.</summary>
+        public static Vector3 MouthLamp(PlanetShape shape, int mouth, int i)
+        {
+            Vector3 up = shape.Mouths[mouth].Dir, side = Geo.Rotate(Geo.Tangent(shape.Cave.Paths[mouth][0], up), up, i * 36f), d = up;
+            for (float metres = 24f; metres < 75f; metres += 1.5f)
+            {
+                float arc = metres / PlanetShape.Radius;
+                d = up * Mathf.Cos(arc) + side * Mathf.Sin(arc);
+                // Far enough back to stand on solid ground.
+                if (!shape.OverHole(d) && !shape.OverHole((up * Mathf.Cos(arc - 0.012f) + side * Mathf.Sin(arc - 0.012f)).normalized)) break;
+            }
+            return d.normalized;
+        }
+
+        /// <summary>Lamps around the holes in the craters, and arrow-head lights on the tunnel walls that point to the nearest base.</summary>
+        public static MeshData CaveLights(PlanetShape shape)
+        {
+            var s = new Solid();
+            for (int m = 0; m < shape.Mouths.Length; m++)
+                for (int i = 0; i < 10; i++)
+                {
+                    // Two tall ones stand on either side of the ramp, like gate posts.
+                    Vector3 d = MouthLamp(shape, m, i), side = Geo.Tangent(d, shape.Mouths[m].Dir);
+                    s.At = new Frame { O = shape.Ground(d), X = Vector3.Cross(d, side), Y = d, Z = Geo.Tangent(side, d) };
+                    Post(s, Vector3.zero, i == 1 || i == 9 ? 12f : 4f);
+                }
+            s.At = Frame.World;
+            foreach (Marker k in shape.Cave.Markers)
+            {
+                Vector3 up = Vector3.Cross(k.Towards, k.Out).normalized, tip = k.Pos + k.Out * 0.6f + k.Towards * 1.5f;
+                s.Bar(tip, tip - k.Towards * 2.6f + up * 2.2f, 0.7f, 0.5f, Lamp);
+                s.Bar(tip, tip - k.Towards * 2.6f - up * 2.2f, 0.7f, 0.5f, Lamp);
             }
             return s.Mesh;
         }

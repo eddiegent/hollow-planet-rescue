@@ -46,7 +46,7 @@ namespace HollowPlanet.Game
         public void Apply()
         {
             Palette p = Settings.Palette;
-            Ground.SetColor("_Color", p.Ground); Ground.SetColor("_Shade", p.GroundShade); Ground.SetColor("_FogColor", p.Space); Ground.SetFloat("_FogEnd", 620f);
+            Ground.SetColor("_Color", p.Ground); Ground.SetColor("_Shade", p.GroundShade); Ground.SetColor("_Rock", p.Rock); Ground.SetColor("_FogColor", p.Space); Ground.SetFloat("_FogEnd", 620f);
             Paint(Base, p.Pad, p.PadLight, p.PadLight); Paint(Human, p.Human, p.HumanAccent, p.HumanEdge);
             Paint(Lander, p.Lander, p.LanderAccent, p.LanderEdge); Paint(Mutant, p.Mutant, p.MutantAccent, p.MutantEdge);
             Paint(Hand, p.Hook, p.HookAccent, p.HookEdge); Paint(EnemyShot, p.EnemyShot, p.EnemyShot, p.EnemyShotEdge);

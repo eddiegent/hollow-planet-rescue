@@ -124,10 +124,7 @@ namespace HollowPlanet.Core
             Vector3 eye = Local(ship, view.Eye - ship.Pos);
             if (Dashboard.Hides(eye, Local(ship, to), margin * 0.3f)) return false;
 
-            int steps = 1 + (int)(dist / 12f);
-            for (int i = 1; i < steps; i++)
-                if (sim.Planet.Clearance(view.Eye + to * ((float)i / steps)) < 0f) return false;
-            return true;
+            return !sim.Planet.Blocked(view.Eye, pos);
         }
 
         static Vector3 Local(Ship ship, Vector3 v) { return new Vector3(Vector3.Dot(v, ship.Right), Vector3.Dot(v, ship.Roof), Vector3.Dot(v, ship.Nose)); }

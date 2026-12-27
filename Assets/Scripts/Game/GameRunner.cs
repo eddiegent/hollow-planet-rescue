@@ -53,7 +53,7 @@ namespace HollowPlanet.Game
 
             world = new WorldView(sim, look, worldRoot);
             cockpit = new CockpitView(sim, look, ship, tracking);
-            sound = new AudioDirector(sim, worldRoot, ship);
+            sound = new AudioDirector(sim, worldRoot, ship, eye);
             menu = new PauseMenu(() => centred = false);
 
             var c = Look.Thing("Comfort shade", eye.transform, Look.ToMesh(Models.Ball(3), "Comfort shade"), look.Comfort);

@@ -1,6 +1,6 @@
 # Hollow Planet Rescue
 
-A 3D cockpit shooter for Meta Quest 3 and PC, made with Unity. It takes the arcade idea of defending people from abduction and wraps it around a small, cratered moon you can fly all the way around.
+A 3D cockpit shooter for Meta Quest 3 and PC, made with Unity. It takes the arcade idea of defending people from abduction and wraps it around a small, cratered moon you can fly all the way around, and through.
 
 ![Preview of the cockpit](Docs/preview-battle.png)
 
@@ -41,8 +41,12 @@ With Quest Link on Windows you can also just press Play with the headset connect
 - Shoot a lander that is carrying someone, then launch the hand to catch them as they fall. A short fall is safe, a long one is not.
 - You can snatch a person straight from a lander for more points, but the lander survives and comes after you.
 - The hand only grabs people who are falling or being carried. A square appears around anyone it can reach.
-- Your ship holds six people. Fly low and slow to set them down. If the ship is destroyed, everyone aboard is lost.
-- Two deep craters hold a **base** with a lit landing pad. Landers never take people from a base, so it is the best place to drop them off.
+- Your ship holds six people. Fly low and slow to set them down. If the ship is destroyed, everyone aboard is lost, and the next ship starts outside.
+- Two deep craters lead down into the **caves**. Lamps mark the holes. Fly in between the two tall lamps, where the ramp starts. The arrow on the dashboard leads you there.
+- Each ramp ends in a hall with a **base**. Hover slowly over the landing pad and your passengers get out, for twice the points of a drop on the surface. Landers never go into the caves, so people there are safe.
+- Two tunnels join the bases, a short one and a long one through a cavern with rock pillars. You can go in through one crater and come out of the other. The lights on the tunnel walls point to the nearest base.
+- Your ship slows down in the caves, and scraping a wall does no harm. Hitting one hard does. Mutants will follow you in.
+- People who land in one of these craters run down to the base by themselves.
 - A smart bomb destroys every enemy nearby and never hurts people. You earn another every 10,000 points, and a new ship every 20,000.
 - If everybody is lost, every lander turns into a mutant until people return a few waves later.
 
@@ -58,12 +62,17 @@ The instruments use symbols and numbers instead of words. Everywhere you look, a
 
 **On the dashboard**
 
-- The **radar** is in the middle. You are at the centre, ahead is up, and the edge is the far side of the moon. A stem shows how far something is above or below you.
-- **Arrows beside the radar** point the way to steer for threats you cannot see, with their distance. Threats to your left are on the left, threats to your right on the right. Bigger means closer. A figure next to the triangle means someone is being taken.
-- An enemy you can see through the canopy has no arrow and no symbol on the radar. Both come back when it leaves your view.
-- Further left are your speed, shield and ships. Further right are smart bombs, the six seats, and an arrow with the distance to the nearest base.
+- The **radar** is in the middle. You are at the centre, ahead is up, and the edge is the far side of the moon. In the caves it becomes a map of the tunnels and bases.
+- To the left are your speed, shield and ships. To the right are smart bombs, the six seats, and an arrow with the distance to the nearest base. Underground the arrow follows the tunnels.
 
-![A base at the bottom of a crater](Docs/preview-base.png)
+**On the side windows**
+
+- **Arrows** point the way to steer for threats you cannot see, with their distance. Threats to your left are on the left window, threats to your right on the right. Bigger means closer. A figure under the triangle means someone is being taken.
+- An enemy you can see through the canopy has no arrow and no symbol on the radar. Both come back when it leaves your view.
+
+![The way down into the caves](Docs/preview-crater.png)
+
+![A base in the caves](Docs/preview-base.png)
 
 ## Made for colour-blind players
 
@@ -77,13 +86,13 @@ The ship never rolls, the cockpit frame stays still in your view, and the edges 
 
 - `Assets/Scripts/Core`: the rules, models, instruments, sounds and palettes. **`Tuning.cs` holds every number that affects how the game feels.**
 - `Assets/Scripts/Game`: drawing, sound playback, controls, cockpit and menu.
+- `Assets/Scripts/Core/Cave.cs`: the shape of the caves. The walls you see and the walls you hit come from the same formula.
 - `Assets/Resources/Shaders`: the moon, the ships and people, and the lights.
 - `Assets/Editor`: automatic project setup.
-- `Tools/SimTests`: tests that run without Unity. With the .NET 8 SDK: `dotnet run --project Tools/SimTests`
+- `Tools/SimTests`: tests that run without Unity. With the .NET 8 SDK: `dotnet run --project Tools/SimTests`. Add part names to run only some, for example `-- caves bases`.
 
 There are no art or audio files: shapes and sounds are all generated by code.
 
 ## Next
 
-- Open the gates under the two bases, and build caves with bases inside
 - More enemies and stargates

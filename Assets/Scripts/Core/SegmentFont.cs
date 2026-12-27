@@ -45,6 +45,8 @@ namespace HollowPlanet.Core
 
         static readonly Dictionary<char, float[]> bars = new Dictionary<char, float[]>();
 
+        public static IEnumerable<char> Supported { get { return Map.Keys; } }
+
         /// <summary>The strokes of a character as x, y, x, y in a cell 0.6 wide and 1 tall, with Y up.</summary>
         public static float[] Bars(char c)
         {

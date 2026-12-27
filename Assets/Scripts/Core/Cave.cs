@@ -18,8 +18,8 @@ namespace HollowPlanet.Core
         }
     }
 
-    /// <summary>A light on a tunnel wall, shaped like an arrow head that points to the nearest base.</summary>
-    public struct Marker { public Vector3 Pos, Out, Towards; }
+    /// <summary>A band of light all the way around a tunnel: points on the wall, and the direction the tunnel runs in.</summary>
+    public class Band { public Vector3 Middle, Along; public Vector3[] Wall; }
 
     /// <summary>
     /// The caves: a shaft under each deep crater leads to a hall with a base, and two tunnels join the halls,
@@ -34,7 +34,7 @@ namespace HollowPlanet.Core
         struct Piece { public Vector3 A, Along; public float Scale, R, Grow; }
 
         public readonly List<Hall> Halls = new List<Hall>();
-        public readonly List<Marker> Markers = new List<Marker>();
+        public readonly List<Band> Bands = new List<Band>();
         /// <summary>Points down the middle of each tunnel. The first two are the shafts, from the open air to the hall.</summary>
         public readonly List<Vector3[]> Paths = new List<Vector3[]>();
         public readonly List<Vector3> Shelters = new List<Vector3>();
@@ -84,7 +84,7 @@ namespace HollowPlanet.Core
             RaisePillars(cavern);
             near = Lookup();
             Connect();
-            PlaceMarkers();
+            PlaceBands();
         }
 
         Hall AddHall(Vector3 dir, float floor, float rise, float wide, float tall, bool hasBase)
@@ -160,7 +160,7 @@ namespace HollowPlanet.Core
                 found.Clear();
                 foreach (Piece p in pieces)
                 {
-                    float reach = (p.Along.magnitude * 0.5f + Mathf.Max(p.R, p.R + p.Grow) + 14f) / 175f + PlanetShape.CellReach;
+                    float reach = (p.Along.magnitude * 0.5f + Mathf.Max(p.R, p.R + p.Grow) + 24f) / 175f + PlanetShape.CellReach;
                     if (Geo.AngleDeg(mid, p.A + p.Along * 0.5f) * Mathf.Deg2Rad < reach) found.Add(p);
                 }
                 table[k] = found.ToArray();
@@ -203,7 +203,7 @@ namespace HollowPlanet.Core
                 best = Join(best, k < 0.05f ? h.Tall : (1f - k) * k / g, 9f);
                 floor = h; across = x;
             }
-            if (best < -12f) return best;
+            if (best < -22f) return best;
             best += Bumps * planet.Noise(p * (1f / 13f));
             if (floor == null) return best;
             if (floor.HasBase)
@@ -340,24 +340,29 @@ namespace HollowPlanet.Core
             return -1;
         }
 
-        void PlaceMarkers()
+        void PlaceBands()
         {
+            const int Points = 48;
             for (int k = 0; k < Paths.Count; k++)
             {
                 Vector3[] path = Paths[k];
-                for (int i = k < 2 ? 3 : 4; i < path.Length - 3; i += 3)
+                for (int i = 3; i < path.Length - 2; i += 2)
                 {
                     bool inHall = false;
                     foreach (Hall h in Halls) if ((h.Centre - path[i]).magnitude < h.Wide + 4f) inHall = true;
                     if (inHall) continue;
-                    Vector3 up = path[i].normalized, on = (path[i + 1] - path[i - 1]).normalized;
-                    if (k >= 2 && i < path.Length / 2) on = -on;
-                    foreach (float s in new[] { -1f, 1f })
+                    var band = new Band { Middle = path[i], Along = (path[i + 1] - path[i - 1]).normalized, Wall = new Vector3[Points] };
+                    Vector3 side = Geo.Tangent(path[i], band.Along);
+                    bool closed = true;
+                    for (int j = 0; j < Points && closed; j++)
                     {
-                        Vector3 way = Vector3.Cross(up, on).normalized * s, at = path[i];
-                        for (int step = 0; step < 60 && Open(at) > 0.5f; step++) at += way * Mathf.Max(0.3f, Open(at) * 0.7f);
-                        Markers.Add(new Marker { Pos = at, Out = -way, Towards = on });
+                        Vector3 way = Geo.Rotate(side, band.Along, j * 360f / Points), at = path[i];
+                        for (int step = 0; step < 80 && Open(at) > 0.05f; step++) at += way * Mathf.Max(0.05f, Open(at) * 0.7f);
+                        band.Wall[j] = at;
+                        // Not where the tunnel opens into something else, or out into the crater.
+                        closed = (at - path[i]).magnitude < 27f && planet.Clearance(at) < -4f;
                     }
+                    if (closed) Bands.Add(band);
                 }
             }
         }

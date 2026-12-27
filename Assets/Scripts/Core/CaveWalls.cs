@@ -6,12 +6,15 @@ namespace HollowPlanet.Core
     /// <summary>
     /// Turns the cave formula into walls to look at. Space is cut into small cubes, every cube the rock surface
     /// passes through gets one corner, and neighbouring corners are joined up. Colours: red is the tone of the
-    /// rock, green is lamp light, blue is how far underground it is.
+    /// rock, green is lamp light, blue is how far underground it is, alpha is 0 where that light is yellow.
     /// </summary>
     public class CaveWalls
     {
-        /// <summary>The planet's own surface stops this far from the middle of a cave mouth, and the cave walls take over.</summary>
-        public const float Cut = 34f, End = 43f;
+        /// <summary>
+        /// The planet's own surface stops this many metres from the edge of a hole, and the cave walls take over.
+        /// They carry on underneath it until End.
+        /// </summary>
+        public const float Cut = 5.5f, End = 16f;
         const float Size = 3.6f;
         const int N = 10, G = N + 2;
 
@@ -23,7 +26,6 @@ namespace HollowPlanet.Core
         CaveWalls(PlanetShape shape)
         {
             this.shape = shape;
-            foreach (Marker m in shape.Cave.Markers) lamps.Add(m.Pos + m.Out * 2f);
             foreach (Hall h in shape.Cave.Halls)
                 if (h.HasBase) for (int i = 0; i < 4; i++) { float a = Mathf.PI * (0.25f + 0.5f * i); lamps.Add(h.Spot(Mathf.Sin(a) * 27f, Mathf.Cos(a) * 27f, 5f)); }
         }
@@ -34,11 +36,17 @@ namespace HollowPlanet.Core
             return Geo.AngleDeg(p, shape.Mouths[shape.NearestMouthIndex(p)].Dir) * Mathf.Deg2Rad * PlanetShape.Radius;
         }
 
+        /// <summary>Metres of rock between a spot on the ground and the nearest cave. Large when there is none close by.</summary>
+        public static float FromHole(PlanetShape shape, Vector3 p)
+        {
+            return FromMouth(shape, p) > 95f ? 1000f : -shape.Cave.Open(p, false);
+        }
+
         /// <summary>Light from the lamps around a crater's hole on the ground near them.</summary>
         public static float MouthGlow(PlanetShape shape, Vector3 p)
         {
-            float d = (FromMouth(shape, p) - 33f) / 13f;
-            return d > 3f ? 0f : Mathf.Exp(-d * d);
+            float d = (FromHole(shape, p) - 5f) / 9f;
+            return d > 1.6f ? 0f : Mathf.Exp(-d * d);
         }
 
         /// <summary>The walls in chunks, so the ones out of view are not drawn.</summary>
@@ -47,9 +55,9 @@ namespace HollowPlanet.Core
             var w = new CaveWalls(shape);
             var blocks = new HashSet<long>();
             const float Wide = N * Size;
-            foreach (Vector3[] path in shape.Cave.Paths) foreach (Vector3 p in path) w.Mark(blocks, p, 28f);
+            foreach (Vector3[] path in shape.Cave.Paths) foreach (Vector3 p in path) w.Mark(blocks, p, p.magnitude > 225f ? 40f : 28f);
             foreach (Hall h in shape.Cave.Halls) w.Mark(blocks, h.Centre, h.Wide + 6f);
-            foreach (CaveMouth m in shape.Mouths) w.Mark(blocks, m.Dir * 262f, End + 6f);
+            foreach (CaveMouth m in shape.Mouths) w.Mark(blocks, m.Dir * 262f, 49f);
 
             var chunks = new Dictionary<long, List<long>>();
             foreach (long key in blocks)
@@ -101,7 +109,7 @@ namespace HollowPlanet.Core
         float Field(Vector3 p)
         {
             float open = shape.Open(p, false);
-            if (p.magnitude > 245f) open += 1.1f * Geo.Smooth(Cut - 6f, End, FromMouth(shape, p)) * Geo.Smooth(-14f, -6f, shape.Clearance(p));
+            if (p.magnitude > 245f) open += 1.1f * Geo.Smooth(Cut - 1f, Cut + 3f, FromHole(shape, p)) * Geo.Smooth(-14f, -6f, shape.Clearance(p));
             return open;
         }
 
@@ -150,22 +158,33 @@ namespace HollowPlanet.Core
             }
             if (n == 0) return -1;
             Vector3 p = from + sum * (Size / n);
-            if (p.magnitude > 245f && FromMouth(shape, p) > End && shape.Clearance(p) > -7f) return -1;
+            if (p.magnitude > 245f && FromHole(shape, p) > End) return -1;
 
             // Settle exactly on the surface.
             Vector3 normal = Slope(p);
             p -= normal * Mathf.Clamp(Field(p), -1f, 1f);
-            float glow = 0f, inside = shape.Depth(p);
+            float glow = 0f, yellow = 0f, inside = shape.Depth(p);
             if (inside > 0f)
+            {
+                foreach (Band b in shape.Cave.Bands)
+                {
+                    Vector3 to = p - b.Middle;
+                    if (to.sqrMagnitude > 900f) continue;
+                    float along = Vector3.Dot(to, b.Along);
+                    yellow += Mathf.Exp(-along * along / 45f);
+                }
                 foreach (Vector3 lamp in lamps)
                 {
                     Vector3 to = lamp - p;
                     float d = to.sqrMagnitude;
                     if (d < 2500f) glow += Mathf.Exp(-d / 420f) * (0.55f + 0.45f * Mathf.Max(0f, Vector3.Dot(normal, to.normalized)));
                 }
+            }
             glow = Mathf.Max(glow, MouthGlow(shape, p) * (1f - inside));
+            float warm = yellow / Mathf.Max(0.01f, yellow + glow);
+            glow += yellow;
             float tone = Mathf.Clamp01(Mathf.Lerp(shape.Tone(p.normalized), 0.6f + 0.6f * shape.Noise(p * 0.045f), inside));
-            return mesh.Vert(p, normal, new Color(tone, Mathf.Min(1f, glow), inside, 1f), Vector3.zero);
+            return mesh.Vert(p, normal, new Color(tone, Mathf.Min(1f, glow), inside, 1f - warm), Vector3.zero);
         }
 
         Vector3 Slope(Vector3 p)

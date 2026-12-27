@@ -122,7 +122,7 @@ namespace HollowPlanet.Core
                 Velocity -= newUp * Mathf.Max(0f, Vector3.Dot(Velocity, newUp));
             }
             float floor = planet.Height(newUp) + Tuning.GroundGap;
-            if (radius < floor && (radius < floor - 12f || planet.MouthAt(newUp) >= 0))
+            if (radius < floor && (radius < floor - 12f || planet.NearMouth(newUp, 20f)))
             {
                 // In or near a cave, where rock can be on any side.
                 Pos = newUp * radius;

@@ -300,6 +300,13 @@ static class Program
         }
         Check("lamps at the cave mouths stand on the ground", firm && reach < 74, "at most " + reach.ToString("0") + " m out");
 
+        // The yellow bands stay flat against the walls, clear of the ship, in every tunnel.
+        MeshData bands = Models.CaveBands(s.Planet);
+        float outmost = bands.Verts.Max(v => s.Planet.Open(v)), gap = cave.Bands.SelectMany(b => b.Wall).Max(v => Math.Abs(s.Planet.Open(v)));
+        var perTunnel = cave.Paths.Select(p => cave.Bands.Count(b => p.Contains(b.Middle))).ToArray();
+        Check("light bands lie against the tunnel walls", Finite(bands) && gap < 0.3f && outmost < 1.2f, cave.Bands.Count + " bands, up to " + outmost.ToString("0.0") + " m out");
+        Check("every tunnel has light bands", perTunnel.All(c => c >= 2), string.Join(", ", perTunnel));
+
         // Losing the ship in a cave puts the next one outside.
         s = Started(); s.Ship.Place(cave.Halls[2].Centre, Vector3.up);
         for (int i = 0; i < 72 * 12 && s.Lives == Tuning.Lives; i++) { s.Enemies.Clear(); s.Shots.Add(new Shot { Id = 9500 + i, Pos = s.Ship.Pos + s.Ship.Nose, Velocity = -s.Ship.Nose * 48, Life = 1 }); s.Step(default, Dt); }
@@ -387,7 +394,7 @@ static class Program
             for (int i = 0; i < p.Verts.Count; i++)
             {
                 double open = shape.Open(p.Verts[i], false);
-                if (CaveWalls.FromMouth(shape, p.Verts[i]) < 26 || p.Verts[i].magnitude < 245) off = Math.Max(off, Math.Abs(open));
+                if (CaveWalls.FromHole(shape, p.Verts[i]) < 4 || p.Verts[i].magnitude < 245) off = Math.Max(off, Math.Abs(open));
                 at[Key(p.Verts[i])] = p.Verts[i];
             }
             for (int i = 0; i < p.Tris.Count; i += 3)
@@ -398,6 +405,15 @@ static class Program
                 foreach (var (x, y) in new[] { (a, b), (b, c), (c, a) }) { long q = Key(x), w = Key(y); if (q == w) continue; var e = q < w ? (q, w) : (w, q); edges[e] = edges.TryGetValue(e, out int v) ? v + 1 : 1; }
             }
         }
+        // Ground must not be drawn across the holes, where the ship can fly.
+        float cover = -99;
+        foreach (MeshData g in Models.Planet(shape, 32))
+            for (int i = 0; i < g.Tris.Count; i += 3)
+            {
+                Vector3 mid = (g.Verts[g.Tris[i]] + g.Verts[g.Tris[i + 1]] + g.Verts[g.Tris[i + 2]]) / 3;
+                if (CaveWalls.FromMouth(shape, mid) < 90) cover = Math.Max(cover, shape.Open(mid));
+            }
+        Check("no ground is drawn across a hole", cover < Tuning.GroundGap - 0.8, cover.ToString("0.0") + " m");
         Check("walls are where the rock is", off < 1, off.ToString("0.00") + " m");
         Check("walls never stand out as far as the ship can go", ship < Tuning.GroundGap - 0.8, ship.ToString("0.00") + " m");
         Check("walls face the open", inwards < tris / 200, inwards.ToString());
@@ -406,7 +422,7 @@ static class Program
             foreach (long k in new[] { e.Key.Item1, e.Key.Item2 })
             {
                 Vector3 v = at[k];
-                if (CaveWalls.FromMouth(shape, v) < CaveWalls.Cut + 3 || v.magnitude < 245) holes++;
+                if (CaveWalls.FromHole(shape, v) < CaveWalls.Cut + 5.5f || v.magnitude < 245) holes++;
                 else high = Math.Max(high, shape.Clearance(v));
             }
         Check("no holes, and the only edges are tucked under the ground", holes == 0 && high < 0, holes + ", highest " + high.ToString("0.0") + " m");
@@ -605,7 +621,8 @@ static class Program
             for (int i = 0; i < m.Tris.Count; i += 3)
             {
                 Vector3 a = m.Verts[m.Tris[i]], b = m.Verts[m.Tris[i + 1]], c = m.Verts[m.Tris[i + 2]], mid = (a + b + c) / 3;
-                if (Vector3.Dot(Vector3.Cross(b - a, c - a), mid) <= 0) bad++;
+                // The edge around a hole is folded straight down, so upright is fine there.
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a).normalized, mid.normalized) <= (CaveWalls.FromHole(shape, mid) < 20 ? -0.05f : 0)) bad++;
                 gap = Math.Max(gap, mid.magnitude - shape.Height(mid.normalized));
             }
         Check("planet faces outwards", bad == 0, planet.Sum(m => m.Tris.Count / 3) + " triangles");
@@ -662,7 +679,7 @@ static class Program
                 float worst = 99; string which = "";
                 foreach (var thing in new Dictionary<string, Color[]> { {"human", new[] { p.Human, p.HumanEdge }}, {"lander", new[] { p.Lander, p.LanderEdge }}, {"mutant", new[] { p.Mutant, p.MutantEdge }}, {"enemy shot", new[] { p.EnemyShot, p.EnemyShotEdge }}, {"laser", new[] { p.Laser }}, {"base", new[] { p.PadLight }}, {"text", new[] { p.Text }} })
                     // Every object has a bright rim, so either the paint or the rim has to stand out.
-                    foreach (Color back in new[] { p.Space, p.Ground, p.Rock })
+                    foreach (Color back in new[] { p.Space, p.Ground, p.Rock, p.BandRock })
                     {
                         float c = thing.Value.Max(x => Contrast(x, back, v.Value));
                         if (c < worst) { worst = c; which = thing.Key; }

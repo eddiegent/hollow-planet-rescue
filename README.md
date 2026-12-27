@@ -44,7 +44,7 @@ With Quest Link on Windows you can also just press Play with the headset connect
 - Your ship holds six people. Fly low and slow to set them down. If the ship is destroyed, everyone aboard is lost, and the next ship starts outside.
 - Two deep craters lead down into the **caves**. Lamps mark the holes. Fly in between the two tall lamps, where the ramp starts. The arrow on the dashboard leads you there.
 - Each ramp ends in a hall with a **base**. Hover slowly over the landing pad and your passengers get out, for twice the points of a drop on the surface. Landers never go into the caves, so people there are safe.
-- Two tunnels join the bases, a short one and a long one through a cavern with rock pillars. You can go in through one crater and come out of the other. The lights on the tunnel walls point to the nearest base.
+- Two tunnels join the bases, a short one and a long one through a cavern with rock pillars. You can go in through one crater and come out of the other. Bands of yellow light mark the way through the tunnels.
 - Your ship slows down in the caves, and scraping a wall does no harm. Hitting one hard does. Mutants will follow you in.
 - People who land in one of these craters run down to the base by themselves.
 - A smart bomb destroys every enemy nearby and never hurts people. You earn another every 10,000 points, and a new ship every 20,000.

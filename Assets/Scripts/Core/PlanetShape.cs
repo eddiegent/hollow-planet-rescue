@@ -144,7 +144,7 @@ namespace HollowPlanet.Core
         public float Open(Vector3 pos, bool buildings = true)
         {
             float r = pos.magnitude;
-            if (r > Peak || (r > CaveTop && MouthAt(pos / r) < 0)) return Clearance(pos);
+            if (r > Peak || (r > CaveTop && !NearMouth(pos, 20f))) return Clearance(pos);
             float cave = Cave.Open(pos, buildings);
             return r < Shallow ? cave : Cave.Join(Clearance(pos), cave, Lip);
         }
@@ -160,7 +160,7 @@ namespace HollowPlanet.Core
         public float Depth(Vector3 pos) { return pos.magnitude > Peak ? 0f : Geo.Smooth(4f, 26f, -Clearance(pos)); }
 
         /// <summary>True when there is a hole here instead of ground.</summary>
-        public bool OverHole(Vector3 dir) { return MouthAt(dir) >= 0 && Open(dir * (Height(dir) - 1.5f)) > 0f; }
+        public bool OverHole(Vector3 dir) { return NearMouth(dir, 20f) && Open(dir * (Height(dir) - 1.5f)) > 0f; }
 
         /// <summary>What you would land on, straight below.</summary>
         public Vector3 Floor(Vector3 pos)

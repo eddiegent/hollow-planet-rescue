@@ -6,7 +6,7 @@ namespace HollowPlanet.Game
     /// <summary>Materials and meshes. One material per kind of object, recoloured when the palette changes.</summary>
     public class Look
     {
-        public readonly Material Ground, Base, Human, Lander, Mutant, Hand, Cockpit, BombCap, EnemyShot;
+        public readonly Material Ground, Base, Bands, Human, Lander, Mutant, Hand, Cockpit, BombCap, EnemyShot;
         public readonly Material Laser, Rope, Text, Stars, Spark, Shockwave, Shadow, Console, Screens, Hud, Comfort;
 
         const int CockpitStencil = 1;
@@ -22,7 +22,7 @@ namespace HollowPlanet.Game
             Ground = new Material(Load("Moon"));
             Ground.SetTexture("_MainTex", rock);
 
-            Base = Solid(0.35f); Human = Solid(0.75f); Lander = Solid(0.6f); Mutant = Solid(0.65f); Hand = Solid(0.7f); EnemyShot = Solid(0.9f);
+            Base = Solid(0.35f); Bands = Solid(1f); Human = Solid(0.75f); Lander = Solid(0.6f); Mutant = Solid(0.65f); Hand = Solid(0.7f); EnemyShot = Solid(0.9f);
             Cockpit = Solid(0.6f); BombCap = Solid(0.9f);
             Cockpit.SetFloat("_Shine", 0.06f);
             rimmed = new[] { Base, Human, Lander, Mutant, Hand, EnemyShot };
@@ -46,8 +46,8 @@ namespace HollowPlanet.Game
         public void Apply()
         {
             Palette p = Settings.Palette;
-            Ground.SetColor("_Color", p.Ground); Ground.SetColor("_Shade", p.GroundShade); Ground.SetColor("_Rock", p.Rock); Ground.SetColor("_FogColor", p.Space); Ground.SetFloat("_FogEnd", 620f);
-            Paint(Base, p.Pad, p.PadLight, p.PadLight); Paint(Human, p.Human, p.HumanAccent, p.HumanEdge);
+            Ground.SetColor("_Color", p.Ground); Ground.SetColor("_Shade", p.GroundShade); Ground.SetColor("_Rock", p.Rock); Ground.SetColor("_BandRock", p.BandRock); Ground.SetColor("_FogColor", p.Space); Ground.SetFloat("_FogEnd", 620f);
+            Paint(Base, p.Pad, p.PadLight, p.PadLight); Paint(Bands, p.Band, p.Band, p.Band); Paint(Human, p.Human, p.HumanAccent, p.HumanEdge);
             Paint(Lander, p.Lander, p.LanderAccent, p.LanderEdge); Paint(Mutant, p.Mutant, p.MutantAccent, p.MutantEdge);
             Paint(Hand, p.Hook, p.HookAccent, p.HookEdge); Paint(EnemyShot, p.EnemyShot, p.EnemyShot, p.EnemyShotEdge);
             Paint(Cockpit, p.Cockpit, p.CockpitAccent, p.CockpitAccent); Paint(BombCap, p.Warning, p.Warning, p.Text);

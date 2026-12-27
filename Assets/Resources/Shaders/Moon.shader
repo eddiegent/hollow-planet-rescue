@@ -1,5 +1,5 @@
 // Cratered rock, and the walls of the caves, which are lit by the ship's own lights and by lamps.
-// Vertex colours: red is the tone, green is lamp light, blue is how far underground it is.
+// Vertex colours: red is the tone, green is lamp light, blue is how far underground it is, alpha is 0 for yellow light.
 // One small texture holds slopes and brightness, and is wrapped around the planet from three
 // sides at two sizes, so there are no seams and it stays sharp up close.
 Shader "HollowPlanet/Moon"
@@ -10,6 +10,7 @@ Shader "HollowPlanet/Moon"
         _Color ("Brightest ground", Color) = (0.42,0.41,0.4,1)
         _Shade ("Ground in shadow", Color) = (0.06,0.07,0.12,1)
         _Rock ("Brightest cave wall", Color) = (0.35,0.42,0.49,1)
+        _BandRock ("Brightest wall in yellow light", Color) = (0.47,0.41,0.23,1)
         _FogColor ("Space", Color) = (0,0,0,1)
         _FogEnd ("Fade distance", Float) = 600
     }
@@ -33,12 +34,12 @@ Shader "HollowPlanet/Moon"
             };
             struct v2f
             {
-                float4 pos : SV_POSITION; float3 cave : TEXCOORD0; float3 world : TEXCOORD1; float3 normal : TEXCOORD2;
+                float4 pos : SV_POSITION; float4 cave : TEXCOORD0; float3 world : TEXCOORD1; float3 normal : TEXCOORD2;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
             sampler2D _MainTex;
-            float4 _Color, _Shade, _Rock, _FogColor;
+            float4 _Color, _Shade, _Rock, _BandRock, _FogColor;
             float _FogEnd;
 
             v2f vert (appdata v)
@@ -48,7 +49,7 @@ Shader "HollowPlanet/Moon"
                 UNITY_INITIALIZE_OUTPUT(v2f, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.cave = v.color.rgb;
+                o.cave = v.color;
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 return o;
@@ -78,7 +79,8 @@ Shader "HollowPlanet/Moon"
                 float away = length(eye);
                 // The ship's lights fade with distance. The lamps do not, so they show where the tunnel goes.
                 float head = saturate(dot(n, eye / max(away, 0.001)) * 1.15 + 0.1) * exp(-away / 85);
-                float3 lit = lerp(_Shade.rgb, _Rock.rgb, saturate(0.06 + head * 0.6 + i.cave.g * (0.6 + 0.4 * light))) * tone;
+                float3 rock = lerp(_Rock.rgb, _BandRock.rgb, (1 - i.cave.a) * i.cave.g);
+                float3 lit = lerp(_Shade.rgb, rock, saturate(0.06 + head * 0.6 + i.cave.g * (0.6 + 0.4 * light))) * tone;
                 col = lerp(max(col, _Rock.rgb * tone * i.cave.g * 0.9), lit, i.cave.b);
                 col = lerp(col, _FogColor.rgb, saturate(away / _FogEnd) * 0.6);
                 return float4(col, 1);

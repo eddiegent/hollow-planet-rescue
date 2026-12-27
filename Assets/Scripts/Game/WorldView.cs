@@ -97,6 +97,7 @@ namespace HollowPlanet.Game
             deep.SetParent(root, false);
             foreach (MeshData part in CaveWalls.Build(sim.Planet)) Look.Thing("Cave wall", CaveWalls.NearSurface(part) ? root : deep, Look.ToMesh(part, "Cave wall"), look.Ground);
             Look.Thing("Cave lights", root, Look.ToMesh(Models.CaveLights(sim.Planet), "Cave lights"), look.Base);
+            Look.Thing("Cave bands", deep, Look.ToMesh(Models.CaveBands(sim.Planet), "Cave bands"), look.Bands);
 
             Cave cave = sim.Planet.Cave;
             Mesh shelter = Look.ToMesh(Models.Shelter(Cave.ShelterRadius), "Shelter");

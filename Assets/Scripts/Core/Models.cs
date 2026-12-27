@@ -236,6 +236,7 @@ namespace HollowPlanet.Core
             var parts = new List<MeshData>();
             foreach (Vector3[] f in MeshData.Icosahedron())
                 MeshData.Subdivide(f[0], f[1], f[2], 1, (a, b, c) => parts.Add(Patch(shape, a, b, c, cuts)));
+            Hem(shape, parts);
             return parts;
         }
 
@@ -247,7 +248,7 @@ namespace HollowPlanet.Core
                 {
                     Vector3 d = (a * ((float)(n - i - j) / n) + b * ((float)i / n) + c * ((float)j / n)).normalized;
                     float tone = shape.Tone(d);
-                    m.Vert(shape.Ground(d), shape.Normal(d), new Color(tone, CaveWalls.MouthGlow(shape, d), 0f, 1f), Vector3.zero);
+                    m.Vert(shape.Ground(d), shape.Normal(d), new Color(tone, CaveWalls.MouthGlow(shape, shape.Ground(d)), 0f, 1f), Vector3.zero);
                 }
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n - i; j++)
@@ -259,10 +260,50 @@ namespace HollowPlanet.Core
             return m;
         }
 
-        /// <summary>The cave walls carry on over the floor of the crater, so the ground is left out there.</summary>
+        /// <summary>The cave walls carry on where the ground meets a hole, so the ground is left out there.</summary>
         static bool InMouth(PlanetShape shape, MeshData m, int a, int b, int c)
         {
-            return CaveWalls.FromMouth(shape, m.Verts[a]) < CaveWalls.Cut && CaveWalls.FromMouth(shape, m.Verts[b]) < CaveWalls.Cut && CaveWalls.FromMouth(shape, m.Verts[c]) < CaveWalls.Cut;
+            return CaveWalls.FromHole(shape, m.Verts[a]) < CaveWalls.Cut || CaveWalls.FromHole(shape, m.Verts[b]) < CaveWalls.Cut || CaveWalls.FromHole(shape, m.Verts[c]) < CaveWalls.Cut;
+        }
+
+        /// <summary>Folds the ground down along the holes, so no gap shows between it and the cave walls.</summary>
+        static void Hem(PlanetShape shape, List<MeshData> parts)
+        {
+            // An edge that only one triangle has is an edge of the hole. Corners are matched by where they are.
+            var count = new Dictionary<Vector3Pair, int>();
+            var edges = new List<KeyValuePair<MeshData, int[]>>();
+            foreach (MeshData m in parts)
+                for (int i = 0; i < m.Tris.Count; i++)
+                {
+                    int a = m.Tris[i], b = m.Tris[i % 3 == 2 ? i - 2 : i + 1], c = m.Tris[i - i % 3 + (i + 2) % 3];
+                    if (CaveWalls.FromMouth(shape, m.Verts[a]) > 90f) continue;
+                    var key = new Vector3Pair(m.Verts[a], m.Verts[b]);
+                    int n;
+                    count.TryGetValue(key, out n);
+                    count[key] = n + 1;
+                    if (CaveWalls.FromHole(shape, m.Verts[a]) < 17f && CaveWalls.FromHole(shape, m.Verts[b]) < 17f) edges.Add(new KeyValuePair<MeshData, int[]>(m, new[] { a, b, c }));
+                }
+            foreach (KeyValuePair<MeshData, int[]> e in edges)
+            {
+                MeshData m = e.Key;
+                int a = e.Value[0], b = e.Value[1];
+                if (count[new Vector3Pair(m.Verts[a], m.Verts[b])] != 1) continue;
+                Vector3 up = m.Verts[a].normalized, way = (m.Verts[a] + m.Verts[b]) * 0.5f - m.Verts[e.Value[2]];
+                int c = m.Vert(m.Verts[a] - up * 3.5f, m.Normals[a], m.Colors[a], Vector3.zero), d = m.Vert(m.Verts[b] - up * 3.5f, m.Normals[b], m.Colors[b], Vector3.zero);
+                way -= up * Vector3.Dot(way, up);
+                m.FaceOut(a, b, c, way); m.FaceOut(b, d, c, way);
+            }
+        }
+
+        /// <summary>The two ends of an edge, whichever way round, to the nearest few centimetres.</summary>
+        struct Vector3Pair : System.IEquatable<Vector3Pair>
+        {
+            readonly long a, b;
+            public Vector3Pair(Vector3 p, Vector3 q) { long x = Key(p), y = Key(q); a = x < y ? x : y; b = x < y ? y : x; }
+            static long Key(Vector3 v) { return ((long)Mathf.FloorToInt(v.x * 20f + 0.5f) + 100000) * 1000000000000L + ((long)Mathf.FloorToInt(v.y * 20f + 0.5f) + 100000) * 1000000L + Mathf.FloorToInt(v.z * 20f + 0.5f) + 100000; }
+            public bool Equals(Vector3Pair o) { return a == o.a && b == o.b; }
+            public override bool Equals(object o) { return o is Vector3Pair && Equals((Vector3Pair)o); }
+            public override int GetHashCode() { return (a * 31 + b).GetHashCode(); }
         }
 
         static int Row(int i, int n) { return i * (n + 1) - i * (i - 1) / 2; }
@@ -367,7 +408,7 @@ namespace HollowPlanet.Core
             return d.normalized;
         }
 
-        /// <summary>Lamps around the holes in the craters, and arrow-head lights on the tunnel walls that point to the nearest base.</summary>
+        /// <summary>Lamps around the holes in the craters.</summary>
         public static MeshData CaveLights(PlanetShape shape)
         {
             var s = new Solid();
@@ -379,14 +420,39 @@ namespace HollowPlanet.Core
                     s.At = new Frame { O = shape.Ground(d), X = Vector3.Cross(d, side), Y = d, Z = Geo.Tangent(side, d) };
                     Post(s, Vector3.zero, i == 1 || i == 9 ? 12f : 4f);
                 }
-            s.At = Frame.World;
-            foreach (Marker k in shape.Cave.Markers)
-            {
-                Vector3 up = Vector3.Cross(k.Towards, k.Out).normalized, tip = k.Pos + k.Out * 0.6f + k.Towards * 1.5f;
-                s.Bar(tip, tip - k.Towards * 2.6f + up * 2.2f, 0.7f, 0.5f, Lamp);
-                s.Bar(tip, tip - k.Towards * 2.6f - up * 2.2f, 0.7f, 0.5f, Lamp);
-            }
             return s.Mesh;
+        }
+
+        /// <summary>Bands of light around the tunnels.</summary>
+        public static MeshData CaveBands(PlanetShape shape)
+        {
+            const float Half = 0.7f, Thick = 0.55f, Buried = 0.9f;
+            var m = new MeshData();
+            foreach (Band b in shape.Cave.Bands)
+            {
+                int n = b.Wall.Length;
+                for (int side = 0; side < 3; side++)
+                {
+                    // The face towards the middle of the tunnel, then the two edges, which reach into the rock.
+                    int first = m.Verts.Count;
+                    for (int j = 0; j < n; j++)
+                    {
+                        Vector3 way = (b.Middle - b.Wall[j]).normalized, face = b.Wall[j] + way * Thick, back = b.Wall[j] - way * Buried, half = b.Along * Half;
+                        if (side == 0) { m.Vert(face - half, way, Lamp, Vector3.zero); m.Vert(face + half, way, Lamp, Vector3.zero); }
+                        else
+                        {
+                            Vector3 edge = side == 1 ? half : -half;
+                            m.Vert(face + edge, edge.normalized, Lamp, Vector3.zero); m.Vert(back + edge, edge.normalized, Lamp, Vector3.zero);
+                        }
+                    }
+                    for (int j = 0; j < n; j++)
+                    {
+                        int p = first + j * 2, q = first + (j + 1) % n * 2;
+                        m.FaceOut(p, p + 1, q, m.Normals[p]); m.FaceOut(q, p + 1, q + 1, m.Normals[p]);
+                    }
+                }
+            }
+            return m;
         }
 
         // ------------------------------------------------------------------ the ship from inside

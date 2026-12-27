@@ -14,6 +14,10 @@ namespace HollowPlanet.Core
         public const float FireInterval = 0.14f, ShotSpeed = 300f, ShotLife = 0.9f;
         public const float AimCone = 50f, AimAssist = 5f, AssistRange = 220f;
 
+        // Targeting: how far off the crosshair an enemy can be and still get locked, and what counts as "in view"
+        public const float LockCone = 20f, LockRange = 260f, InView = 24f;
+        public const int ThreatArrows = 3;
+
         // Grappling hand
         public const float HookRange = 75f, HookSpeed = 170f, ReelSpeed = 130f, HookAssist = 14f;
         public const float HookGrabRadius = 3.5f, HookMissCooldown = 0.8f, HookHitCooldown = 0.2f;
@@ -30,7 +34,7 @@ namespace HollowPlanet.Core
         // Enemies
         public const float MutateAltitude = 130f, CruiseAltitude = 60f;
         public const float LanderSpeed = 22f, LanderClimb = 7f, HuntSpeed = 30f, HuntTime = 12f;
-        public const float MutantSpeed = 38f, EnemyShotSpeed = 48f, EnemyShotLife = 5f, EnemyRange = 170f;
+        public const float MutantSpeed = 38f, EnemyShotSpeed = 48f, EnemyShotLife = 5f, EnemyRange = 170f, CarryHang = 7f;
         public const float LanderRadius = 4.5f, MutantRadius = 4f, ShipRadius = 2.6f;
 
         // Score

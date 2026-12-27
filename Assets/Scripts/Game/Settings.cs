@@ -19,7 +19,7 @@ namespace HollowPlanet.Game
 
         public static Palette Palette { get { return Palette.All[Mathf.Clamp(PaletteIndex, 0, Palette.All.Length - 1)]; } }
         public static float OutlinePixels { get { return 0.4f + 0.7f * Outline; } }
-        public static float IconScale { get { return 0.6f + 0.25f * RadarIcons; } }
+        public static float IconScale { get { return 0.7f + 0.15f * RadarIcons; } }
 
         public static void Save()
         {

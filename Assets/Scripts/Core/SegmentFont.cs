@@ -6,7 +6,8 @@ namespace HollowPlanet.Core
     /// <summary>A 14-segment display font drawn with bars, like an old arcade cabinet's score panel.</summary>
     public static class SegmentFont
     {
-        const float W = 0.6f, H = 1f, Gap = 0.3f, Thick = 0.11f;
+        const float W = 0.6f, H = 1f, Gap = 0.3f;
+        public const float Thick = 0.11f, Width = W;
         public const float Advance = W + Gap;
         public const float LineHeight = 1.6f;
 
@@ -33,9 +34,8 @@ namespace HollowPlanet.Core
                 float x = centred ? -(line.Length * Advance - Gap) / 2f : 0f;
                 foreach (char c in line)
                 {
-                    string segments;
-                    if (!Map.TryGetValue(c, out segments)) segments = "*";
-                    foreach (char s in segments) Segment(m, s, new Vector3(x, y, 0f));
+                    float[] b = Bars(c);
+                    for (int i = 0; i < b.Length; i += 4) Bar(m, new Vector3(x, y, 0f), b[i], b[i + 1], b[i + 2], b[i + 3]);
                     x += Advance;
                 }
                 y -= LineHeight;
@@ -43,48 +43,64 @@ namespace HollowPlanet.Core
             return m;
         }
 
-        static void Segment(MeshData m, char s, Vector3 o)
+        static readonly Dictionary<char, float[]> bars = new Dictionary<char, float[]>();
+
+        /// <summary>The strokes of a character as x, y, x, y in a cell 0.6 wide and 1 tall, with Y up.</summary>
+        public static float[] Bars(char c)
+        {
+            float[] found;
+            if (bars.TryGetValue(c, out found)) return found;
+            string segments;
+            if (!Map.TryGetValue(char.ToUpperInvariant(c), out segments)) segments = "GgHIJKLM";
+            var list = new List<float>();
+            foreach (char s in segments) Segment(list, s);
+            return bars[c] = list.ToArray();
+        }
+
+        static void Segment(List<float> m, char s)
         {
             const float w = W, h = H, mid = H / 2f, c = W / 2f;
             switch (s)
             {
-                case 'A': Bar(m, o, 0, h, w, h); break;
-                case 'B': Bar(m, o, w, h, w, mid); break;
-                case 'C': Bar(m, o, w, mid, w, 0); break;
-                case 'D': Bar(m, o, 0, 0, w, 0); break;
-                case 'E': Bar(m, o, 0, 0, 0, mid); break;
-                case 'F': Bar(m, o, 0, mid, 0, h); break;
-                case 'G': Bar(m, o, 0, mid, c, mid); break;
-                case 'g': Bar(m, o, c, mid, w, mid); break;
-                case 'H': Bar(m, o, 0, h, c, mid); break;
-                case 'I': Bar(m, o, c, h, c, mid); break;
-                case 'J': Bar(m, o, w, h, c, mid); break;
-                case 'K': Bar(m, o, 0, 0, c, mid); break;
-                case 'L': Bar(m, o, c, 0, c, mid); break;
-                case 'M': Bar(m, o, w, 0, c, mid); break;
-                case '.': Bar(m, o, c, 0, c, 0.02f); break;
+                case 'A': Stroke(m, 0, h, w, h); break;
+                case 'B': Stroke(m, w, h, w, mid); break;
+                case 'C': Stroke(m, w, mid, w, 0); break;
+                case 'D': Stroke(m, 0, 0, w, 0); break;
+                case 'E': Stroke(m, 0, 0, 0, mid); break;
+                case 'F': Stroke(m, 0, mid, 0, h); break;
+                case 'G': Stroke(m, 0, mid, c, mid); break;
+                case 'g': Stroke(m, c, mid, w, mid); break;
+                case 'H': Stroke(m, 0, h, c, mid); break;
+                case 'I': Stroke(m, c, h, c, mid); break;
+                case 'J': Stroke(m, w, h, c, mid); break;
+                case 'K': Stroke(m, 0, 0, c, mid); break;
+                case 'L': Stroke(m, c, 0, c, mid); break;
+                case 'M': Stroke(m, w, 0, c, mid); break;
+                case '.': Stroke(m, c, 0, c, 0.02f); break;
                 // B and D get cut corners, because on a real segment display they look like 8 and 0.
-                case 'd': Path(m, o, 0, 0, 0, h, 0.36f, h, w, 0.74f, w, 0.26f, 0.36f, 0, 0, 0); break;
+                case 'd': Path(m, 0, 0, 0, h, 0.36f, h, w, 0.74f, w, 0.26f, 0.36f, 0, 0, 0); break;
                 case 'b':
-                    Path(m, o, 0, 0, 0, h, 0.4f, h, 0.54f, 0.87f, 0.54f, 0.65f, 0.4f, mid, 0, mid);
-                    Path(m, o, 0.4f, mid, w, 0.36f, w, 0.14f, 0.44f, 0, 0, 0);
+                    Path(m, 0, 0, 0, h, 0.4f, h, 0.54f, 0.87f, 0.54f, 0.65f, 0.4f, mid, 0, mid);
+                    Path(m, 0.4f, mid, w, 0.36f, w, 0.14f, 0.44f, 0, 0, 0);
                     break;
-                case ':': Bar(m, o, c, 0.22f, c, 0.24f); Bar(m, o, c, 0.76f, c, 0.78f); break;
+                case ':': Stroke(m, c, 0.22f, c, 0.24f); Stroke(m, c, 0.76f, c, 0.78f); break;
             }
         }
 
-        static void Path(MeshData m, Vector3 o, params float[] xy)
+        static void Path(List<float> m, params float[] xy)
         {
-            for (int i = 0; i + 3 < xy.Length; i += 2) Bar(m, o, xy[i], xy[i + 1], xy[i + 2], xy[i + 3]);
+            for (int i = 0; i + 3 < xy.Length; i += 2) Stroke(m, xy[i], xy[i + 1], xy[i + 2], xy[i + 3]);
         }
+
+        static void Stroke(List<float> m, float x0, float y0, float x1, float y1) { m.Add(x0); m.Add(y0); m.Add(x1); m.Add(y1); }
 
         static void Bar(MeshData m, Vector3 o, float x0, float y0, float x1, float y1)
         {
             Vector3 a = new Vector3(x0, y0, 0), b = new Vector3(x1, y1, 0), d = (b - a).normalized * (Thick / 2f);
             Vector3 n = new Vector3(-d.y, d.x, 0);
             a += o - d; b += o + d;
-            m.Tri(a + n, b + n, b - n, Color.white, true, true, true);
-            m.Tri(a + n, b - n, a - n, Color.white, true, true, true);
+            m.Tri(a + n, b + n, b - n, Color.white);
+            m.Tri(a + n, b - n, a - n, Color.white);
         }
     }
 }

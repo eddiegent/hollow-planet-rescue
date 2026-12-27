@@ -74,6 +74,7 @@ namespace HollowPlanet.Game
         void ApplySettings()
         {
             look.Apply();
+            cockpit.Repaint();
             cam.backgroundColor = Settings.Palette.Space;
         }
 
@@ -148,6 +149,8 @@ namespace HollowPlanet.Game
                 bool lockMouse = !menu.Open && Application.isFocused;
                 Cursor.lockState = lockMouse ? CursorLockMode.Locked : CursorLockMode.None;
                 Cursor.visible = !lockMouse;
+                // Look slightly down, so the whole dashboard is on screen.
+                cam.transform.localRotation = Quaternion.Euler(6.5f, 0f, 0f);
                 return;
             }
             if (centred) return;
@@ -190,23 +193,20 @@ namespace HollowPlanet.Game
                 case SimEventType.ShotHitGround: world.Burst(e.Pos, p.Laser, 6, 14f, 0.7f); break;
                 case SimEventType.EnemySpawn: world.Implode(e.Pos, p.LanderEdge); break;
                 case SimEventType.EnemyKilled: world.Burst(e.Pos, e.Kind == EnemyKind.Lander ? p.Lander : p.Mutant, 90, 45f, 1.8f); break;
-                case SimEventType.Mutated: world.Burst(e.Pos, p.Mutant, 60, 25f, 1.4f); cockpit.Note("MUTANT"); break;
-                case SimEventType.HumanDied: world.Burst(e.Pos, p.HumanEdge, 30, 14f, 0.9f); cockpit.Note("PERSON LOST"); break;
-                case SimEventType.HumanLanded: cockpit.Note("SAFE LANDING +" + e.Value); break;
-                case SimEventType.PlanetLost: cockpit.Note("EVERYONE IS GONE", 4f); break;
+                case SimEventType.Mutated: world.Burst(e.Pos, p.Mutant, 60, 25f, 1.4f); break;
+                case SimEventType.HumanDied: world.Burst(e.Pos, p.HumanEdge, 30, 14f, 0.9f); break;
+                case SimEventType.HumanLanded: cockpit.Points(e.Value); break;
                 case SimEventType.HookLaunch: controls.Left.Buzz(0.5f, 0.08f); break;
-                case SimEventType.HookGrab: controls.Left.Buzz(1f, 0.25f); world.Burst(e.Pos, p.HumanEdge, 24, 12f, 0.8f); cockpit.Note("GOT ONE +" + e.Value); break;
-                case SimEventType.HookFull: cockpit.Note("SHIP FULL. LAND PEOPLE"); break;
-                case SimEventType.Aboard: controls.Left.Buzz(0.4f, 0.1f); cockpit.Note("ABOARD. FLY LOW AND SLOW TO LAND", 2.5f); break;
-                case SimEventType.DropOff: world.Burst(e.Pos, p.HumanEdge, 20, 9f, 0.8f); cockpit.Note("HOME SAFE +" + e.Value); break;
+                case SimEventType.HookGrab: controls.Left.Buzz(1f, 0.25f); world.Burst(e.Pos, p.HumanEdge, 24, 12f, 0.8f); cockpit.Points(e.Value); break;
+                case SimEventType.HookFull: cockpit.Instruments.FlashSeats(); break;
+                case SimEventType.Aboard: controls.Left.Buzz(0.4f, 0.1f); break;
+                case SimEventType.DropOff: world.Burst(e.Pos, p.HumanEdge, 20, 9f, 0.8f); cockpit.Points(e.Value); break;
                 case SimEventType.Bomb: Buzz(1f, 0.6f); break;
-                case SimEventType.BombEmpty: cockpit.Note("NO BOMBS"); break;
-                case SimEventType.ShipHit: Buzz(0.9f, 0.25f); cockpit.Note("HIT"); break;
+                case SimEventType.BombEmpty: cockpit.Instruments.FlashBombs(); break;
+                case SimEventType.ShipHit: Buzz(0.9f, 0.25f); break;
                 case SimEventType.ShipDestroyed: Buzz(1f, 0.8f); world.Burst(e.Pos + sim.Ship.Nose * 9f, p.Warning, 260, 40f, 1.6f); break;
                 case SimEventType.Respawn: fade = 1f; break;
                 case SimEventType.Flip: if (headset) fade = 0.85f; break;
-                case SimEventType.ExtraBomb: cockpit.Note("EXTRA BOMB", 2.5f); break;
-                case SimEventType.ExtraLife: cockpit.Note("EXTRA SHIP", 2.5f); break;
                 case SimEventType.GameOver:
                     fade = 1f;
                     if (sim.Score > Settings.HighScore) { Settings.HighScore = sim.Score; Settings.Save(); }

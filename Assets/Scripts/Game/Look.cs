@@ -6,24 +6,39 @@ namespace HollowPlanet.Game
     /// <summary>Materials and meshes. One material per kind of object, recoloured when the palette changes.</summary>
     public class Look
     {
-        public readonly Material Ground, Crystal, Gate, Human, Lander, Mutant, Hand, Cockpit, BombCap, EnemyShot;
-        public readonly Material Laser, Rope, Text, Warning, Stars, Spark, Shockwave, RadarGlobe, Reticle, Comfort;
+        public readonly Material Ground, Base, Human, Lander, Mutant, Hand, Cockpit, BombCap, EnemyShot;
+        public readonly Material Laser, Rope, Text, Stars, Spark, Shockwave, Shadow, Console, Screens, Hud, Comfort;
 
-        readonly Material[] solids;
+        const int CockpitStencil = 1;
+        readonly Material[] rimmed;
+        readonly Texture2D rock;
 
         public Look()
         {
-            Ground = Neon(0.1f); Crystal = Neon(0.5f); Gate = Neon(0.4f); Human = Neon(0.9f); Lander = Neon(0.8f); Mutant = Neon(0.8f);
-            Hand = Neon(0.7f); Cockpit = Neon(0.2f); BombCap = Neon(0.8f); EnemyShot = Neon(0.9f);
-            solids = new[] { Ground, Crystal, Gate, Human, Lander, Mutant, Hand, Cockpit, BombCap, EnemyShot };
+            const int size = 512;
+            rock = new Texture2D(size, size, TextureFormat.RGBA32, true, true) { name = "Moon rock", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+            rock.SetPixelData(MoonTexture.Build(size, 3), 0);
+            rock.Apply(true, true);
+            Ground = new Material(Load("Moon"));
+            Ground.SetTexture("_MainTex", rock);
 
-            Laser = Glow(true); Rope = Glow(false); Text = Glow(false); Warning = Glow(false); Stars = Glow(true);
+            Base = Solid(0.35f); Human = Solid(0.75f); Lander = Solid(0.6f); Mutant = Solid(0.65f); Hand = Solid(0.7f); EnemyShot = Solid(0.9f);
+            Cockpit = Solid(0.6f); BombCap = Solid(0.9f);
+            Cockpit.SetFloat("_Shine", 0.06f);
+            rimmed = new[] { Base, Human, Lander, Mutant, Hand, EnemyShot };
+            // The cockpit leaves a mark so that the far-away aiming marks are never drawn on top of it.
+            Cockpit.SetFloat("_Stencil", CockpitStencil); BombCap.SetFloat("_Stencil", CockpitStencil);
+
+            Laser = Glow(true); Rope = Glow(false); Text = Glow(false); Stars = Glow(true);
             Spark = Glow(true); Spark.SetFloat("_Soft", 1f);
             Shockwave = Glow(true); Shockwave.SetFloat("_Rim", 1f);
-            RadarGlobe = Glow(true); RadarGlobe.SetFloat("_Rim", 0.85f);
-            Reticle = Glow(false); Reticle.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+            Shadow = Glow(false); Shadow.SetFloat("_Offset", -2f); Shadow.renderQueue = 2900;
+            Console = Glow(false); Screens = Glow(false); Hud = Glow(false);
+            foreach (Material m in new[] { Console, Screens, Hud }) m.SetFloat("_Painted", 1f);
+            Hud.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+            Hud.SetFloat("_Stencil", CockpitStencil);
             // Drawn in this order when see-through things overlap in the cockpit.
-            RadarGlobe.renderQueue = 3010; Reticle.renderQueue = 3020;
+            Console.renderQueue = 3010; Screens.renderQueue = 3011; Hud.renderQueue = 3020; Text.renderQueue = 3030;
             Comfort = new Material(Load("Comfort"));
             Apply();
         }
@@ -31,27 +46,29 @@ namespace HollowPlanet.Game
         public void Apply()
         {
             Palette p = Settings.Palette;
-            Paint(Ground, p.Ground, p.GroundEdge); Paint(Crystal, p.Crystal * 0.6f, p.Crystal); Paint(Gate, p.Gate * 0.45f, p.Gate);
-            Paint(Human, p.Human, p.HumanEdge); Paint(Lander, p.Lander, p.LanderEdge); Paint(Mutant, p.Mutant, p.MutantEdge);
-            Paint(Hand, p.Hook, p.CockpitEdge); Paint(Cockpit, p.Cockpit, p.CockpitEdge); Paint(BombCap, p.Warning, p.Text);
-            Paint(EnemyShot, p.EnemyShot, p.Text);
-            foreach (Material m in solids) m.SetFloat("_EdgeWidth", Settings.OutlinePixels);
-            foreach (Material m in new[] { Ground, Crystal, Gate }) { m.SetColor("_FogColor", p.Space); m.SetFloat("_FogEnd", 420f); }
+            Ground.SetColor("_Color", p.Ground); Ground.SetColor("_Shade", p.GroundShade); Ground.SetColor("_FogColor", p.Space); Ground.SetFloat("_FogEnd", 620f);
+            Paint(Base, p.Pad, p.PadLight, p.PadLight); Paint(Human, p.Human, p.HumanAccent, p.HumanEdge);
+            Paint(Lander, p.Lander, p.LanderAccent, p.LanderEdge); Paint(Mutant, p.Mutant, p.MutantAccent, p.MutantEdge);
+            Paint(Hand, p.Hook, p.HookAccent, p.HookEdge); Paint(EnemyShot, p.EnemyShot, p.EnemyShot, p.EnemyShotEdge);
+            Paint(Cockpit, p.Cockpit, p.CockpitAccent, p.CockpitAccent); Paint(BombCap, p.Warning, p.Warning, p.Text);
+            foreach (Material m in rimmed) m.SetFloat("_EdgeWidth", Settings.OutlinePixels);
 
-            Laser.color = p.Laser; Rope.color = p.Hook; Text.color = p.Text; Warning.color = p.Warning; Reticle.color = p.Text;
-            Stars.color = Alpha(p.Text, 0.8f); Spark.color = Color.white; Shockwave.color = p.Bomb; RadarGlobe.color = Alpha(p.GroundEdge, 0.8f);
+            Laser.color = p.Laser; Rope.color = p.Hook; Text.color = p.Text; Shadow.color = Alpha(Color.black, 0.55f);
+            Stars.color = Alpha(p.Text, 0.8f); Shockwave.color = p.Bomb;
+            Spark.color = Color.white; Console.color = Color.white; Screens.color = Color.white; Hud.color = Color.white;
         }
 
         public static Color Alpha(Color c, float a) { return new Color(c.r, c.g, c.b, a); }
 
-        static void Paint(Material m, Color fill, Color edge) { fill.a = 1f; m.SetColor("_Color", fill); m.SetColor("_EdgeColor", edge); }
+        static void Paint(Material m, Color main, Color accent, Color rim) { m.SetColor("_Color", main); m.SetColor("_Accent", accent); m.SetColor("_EdgeColor", rim); m.SetColor("_Metal", Settings.Palette.Metal); }
 
         static Shader Load(string name) { return Resources.Load<Shader>("Shaders/" + name); }
 
-        static Material Neon(float glow)
+        /// <summary>fill is how much light always falls on the side you are looking at.</summary>
+        static Material Solid(float fill)
         {
-            var m = new Material(Load("Neon")) { enableInstancing = true };
-            m.SetFloat("_Glow", glow);
+            var m = new Material(Load("Solid")) { enableInstancing = true };
+            m.SetFloat("_Fill", fill);
             return m;
         }
 
@@ -71,9 +88,17 @@ namespace HollowPlanet.Game
             m.SetVertices(d.Verts);
             m.SetNormals(d.Normals);
             m.SetColors(d.Colors);
-            m.SetUVs(0, d.Bary);
+            m.SetUVs(0, d.Outline);
             m.SetTriangles(d.Tris, 0);
             m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>A mesh that is redrawn every frame.</summary>
+        public static Mesh Canvas(string name)
+        {
+            var m = new Mesh { name = name };
+            m.MarkDynamic();
             return m;
         }
 

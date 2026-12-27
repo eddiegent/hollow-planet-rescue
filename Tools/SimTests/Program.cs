@@ -21,7 +21,7 @@ static class Program
     static int Main(string[] args)
     {
         Flight(); Rescue(); Snatch(); Falls(); Bomb(); DropOffAndCrash(); PlanetLost();
-        Bot(); Meshes(); Font(); Colours(); Sounds(args.Length > 0 ? args[0] : null);
+        Bases(); Aiming(); Bot(); Meshes(); Drawing(); Font(); Colours(); Sounds(args.Length > 0 ? args[0] : null);
         Console.WriteLine(failed == 0 ? "All checks passed" : failed + " checks failed");
         return failed;
     }
@@ -185,6 +185,128 @@ static class Program
         Check("losing everyone turns every lander into a mutant", lost && s.Enemies.All(e => e.Kind == EnemyKind.Mutant));
     }
 
+    static void Bases()
+    {
+        var s = Started();
+        CaveMouth m = s.Planet.Mouths[0];
+        s.Enemies.Clear();
+        Human h = s.Humans[0];
+        Vector3 side = Geo.AnyTangent(m.Dir);
+        h.Pos = s.Planet.Ground((m.Dir * 300f + side * 45f).normalized); // on the slope
+        h.State = HumanState.Walking;
+        s.Ship.Place(m.Dir * -400f, side);
+        bool left = false, settled = false;
+        for (int i = 0; i < 72 * 90; i++)
+        {
+            s.Enemies.Clear();
+            s.Step(default, Dt);
+            float d = Geo.AngleDeg(h.Pos, m.Dir) * Mathf.Deg2Rad * PlanetShape.Radius;
+            if (d < m.FloorRadius) settled = true; else if (settled) left = true;
+        }
+        Check("people walk to the base and stay there", settled && !left);
+
+        s = Started();
+        foreach (Human o in s.Humans) { o.State = HumanState.Walking; o.Pos = s.Planet.Ground(m.Dir); }
+        s.Ship.Place(m.Dir * -400f, side);
+        s.Enemies.Clear();
+        s.Enemies.Add(new Enemy { Id = 9300, Pos = m.Dir * 380f, FireTimer = 99 });
+        bool taken = false;
+        for (int i = 0; i < 72 * 20; i++) { s.Step(default, Dt); taken |= s.Humans.Any(o => o.State == HumanState.Carried && Geo.AngleDeg(o.Pos, m.Dir) < 10); }
+        Check("nobody is taken from a base", !taken);
+    }
+
+    static void Aiming()
+    {
+        var s = Started();
+        var t = new Targeting();
+        s.Enemies.Clear();
+        Ship me = s.Ship;
+        var ahead = new Enemy { Id = 1, Pos = me.Pos + me.Nose * 100 + me.Right * 10, Velocity = me.Right * 20 };
+        var right = new Enemy { Id = 2, Pos = me.Pos + me.Right * 90 + me.Up * 10 };
+        var behind = new Enemy { Id = 3, Kind = EnemyKind.Mutant, Pos = me.Pos - me.Nose * 80 - me.Right * 30 };
+        s.Enemies.AddRange(new[] { ahead, right, behind });
+        t.Update(s, default);
+        Check("locks the enemy ahead", t.Lock == ahead);
+        Vector3 lead = GameSim.LeadPoint(me.Pos, ahead);
+        float hit = (lead - me.Pos).magnitude / Tuning.ShotSpeed;
+        Check("a shot at the lead circle hits", (ahead.Pos + ahead.Velocity * hit - lead).magnitude < ahead.Radius);
+        t.Update(s, lead - me.Pos);
+        Check("crosshair closes when on target", t.OnTarget);
+        Check("arrows for what is out of view", t.Threats.Count == 2, t.Threats.Count.ToString());
+        Check("arrow points right for right", t.Threats.Any(x => x.Kind == ThreatKind.Lander && Math.Cos(x.Angle) > 0.95));
+        Check("arrow points left for behind and left", t.Threats.Any(x => x.Kind == ThreatKind.Mutant && Math.Cos(x.Angle) < -0.9));
+        // Follow the arrow until each enemy is in view, the way a player would.
+        bool found = true;
+        foreach (Enemy e in new[] { right, behind })
+        {
+            s.Enemies.Clear(); s.Enemies.Add(e); e.Velocity = default;
+            Vector3 pos = me.Pos, heading = me.Heading;
+            int i = 0;
+            for (t.Update(s, default); t.Threats.Count > 0 && i < 72 * 5; i++)
+            {
+                float a = t.Threats[0].Angle;
+                me.Step(new PilotInput { Steer = new Vector2(MathF.Cos(a), MathF.Sin(a)) }, s.Planet, Dt);
+                t.Update(s, default);
+            }
+            if (Geo.AngleDeg(me.Nose, e.Pos - me.Pos) > Tuning.InView + 1) found = false;
+            me.Place(pos, heading);
+        }
+        Check("following an arrow brings the enemy into view", found);
+
+        var far = new Enemy { Id = 4, Pos = Geo.Rotate(me.Pos, me.Right, 100) };
+        s.Enemies.Clear(); s.Enemies.Add(far);
+        t.Update(s, default);
+        bool ahead4 = Vector3.Dot(Geo.Tangent(far.Pos, me.Up), me.Heading) > 0;
+        Check("nothing locks through the planet", t.Lock == null && t.Threats.Count == 1, "distance " + (t.Threats.Count > 0 ? t.Threats[0].Distance.ToString("0") : "") + (ahead4 ? " ahead" : " behind"));
+
+        s.Enemies.Clear();
+        var carrier = new Enemy { Id = 5, State = EnemyState.Carry, Target = s.Humans[0], Pos = Geo.Rotate(me.Pos, me.Up, 0) + me.Right * 250 };
+        s.Enemies.Add(new Enemy { Id = 6, Pos = me.Pos + me.Right * 60 }); s.Enemies.Add(carrier);
+        t.Update(s, default);
+        Check("abductions come first", t.Threats.Count > 0 && t.Threats[0].Carrying);
+    }
+
+    static void Drawing()
+    {
+        var s = Started();
+        var t = new Targeting();
+        var ins = new Instruments();
+        int most = 0; bool fine = true;
+        for (int i = 0; i < 72 * 60; i++)
+        {
+            PilotInput input = Pilot(s);
+            s.Step(input, Dt);
+            t.Update(s, input.AimDir);
+            ins.DrawScreens(s, t, Palette.All[0], i * Dt, Dt);
+            ins.DrawHud(s, t, input, true, s.Ship.Pos, Palette.All[0], i * Dt);
+            most = Math.Max(most, ins.Screens.Mesh.Verts.Count + ins.Hud.Mesh.Verts.Count);
+            fine &= Finite(ins.Screens.Mesh) && Finite(ins.Hud.Mesh);
+        }
+        ins.DrawConsole(Palette.All[0]);
+        Check("instruments draw cleanly for a minute of play", fine && Finite(ins.Console.Mesh), "at most " + most + " corners");
+
+        // Everything on the screens must stay on the glass.
+        List<Vector2> glass = Dashboard.Glass(0);
+        double last = -99; bool star = true;
+        for (int i = 0; i < glass.Count; i++)
+        {
+            double a = Math.Atan2(glass[i].x, -glass[i].y);
+            if (i > 0 && i <= glass.Count / 2 && a < last - 1e-4) star = false;
+            last = a;
+        }
+        Check("glass shape can be filled from its middle", star);
+        float bend = 0;
+        for (float x = -1600; x <= 1600; x += 40) for (float y = -500; y <= 500; y += 40)
+            {
+            Vector3 mid = Dashboard.Point(x, y, 0), up = Dashboard.Normal(x, y);
+            bend = Math.Max(bend, Vector3.Dot(mid - (Dashboard.Point(x - 32, y, 0) + Dashboard.Point(x + 32, y, 0)) * 0.5f, up));
+            bend = Math.Max(bend, Vector3.Dot(mid - (Dashboard.Point(x, y - 32, 0) + Dashboard.Point(x, y + 32, 0)) * 0.5f, up));
+        }
+        Check("instruments lie flat on the console", bend < 0.0008f, (bend * 1000).ToString("0.00") + " mm");
+        byte[] rock = MoonTexture.Build(256, 3);
+        Check("moon texture has light and shade", rock.Where((v, i) => i % 4 == 2).Average(v => (double)v) is > 90 and < 220);
+    }
+
     /// <summary>A simple computer pilot plays whole games, to find crashes, stalls and wild difficulty.</summary>
     static void Bot()
     {
@@ -249,24 +371,24 @@ static class Program
     {
         var closed = new Dictionary<string, MeshData>
         {
-            {"lander", Models.Lander()}, {"mutant", Models.Mutant()}, {"human", Models.Human()}, {"open hand", Models.Hand(true)}, {"closed hand", Models.Hand(false)},
-            {"cockpit", Models.Cockpit()}, {"laser", Models.Laser()}, {"ball", Models.Ball(3)}, {"radar human", Models.RadarHuman()}, {"bomb button", Models.BombCap()}, {"radar lander", Models.RadarLander()}, {"gate", Models.Gate(27)}
+            {"lander", Models.Lander()}, {"mutant", Models.Mutant()}, {"person walking", Models.Human(false, 1)}, {"person in the air", Models.Human(true, 3)}, {"open hand", Models.Hand(true)}, {"closed hand", Models.Hand(false)},
+            {"laser", Models.Laser()}, {"enemy shot", Models.EnemyShot()}, {"ball", Models.Ball(3)}, {"bomb button", Models.BombCap()}, {"throttle", Models.Throttle()}, {"base", Models.Base(24)}
         };
         foreach (var kv in closed)
         {
             // With clockwise-front triangles, a closed shape has positive volume when no face is inside out.
             MeshData m = kv.Value; float vol = 0;
-            for (int i = 0; i < m.Tris.Count; i += 3) vol += Vector3.Dot(m.Verts[i], Vector3.Cross(m.Verts[i + 1], m.Verts[i + 2])) / 6;
+            for (int i = 0; i < m.Tris.Count; i += 3) vol += Vector3.Dot(m.Verts[m.Tris[i]], Vector3.Cross(m.Verts[m.Tris[i + 1]], m.Verts[m.Tris[i + 2]])) / 6;
             Check("mesh " + kv.Key, vol > 0 && Finite(m), m.Tris.Count / 3 + " triangles");
         }
         var shape = new PlanetShape(5);
-        List<MeshData> planet = Models.Planet(shape, 5);
+        List<MeshData> planet = Models.Planet(shape, 32);
         int bad = 0; float gap = 0;
         foreach (MeshData m in planet)
             for (int i = 0; i < m.Tris.Count; i += 3)
             {
-                Vector3 mid = (m.Verts[i] + m.Verts[i + 1] + m.Verts[i + 2]) / 3;
-                if (Vector3.Dot(m.Normals[i], mid) <= 0) bad++;
+                Vector3 a = m.Verts[m.Tris[i]], b = m.Verts[m.Tris[i + 1]], c = m.Verts[m.Tris[i + 2]], mid = (a + b + c) / 3;
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), mid) <= 0) bad++;
                 gap = Math.Max(gap, mid.magnitude - shape.Height(mid.normalized));
             }
         Check("planet faces outwards", bad == 0, planet.Sum(m => m.Tris.Count / 3) + " triangles");
@@ -275,7 +397,7 @@ static class Program
         var rng = new System.Random(1);
         for (int i = 0; i < 20000; i++) { float h = shape.Height(Geo.RandomDir(rng)); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
         Check("hills and pits are in range", lo > 250 && hi < 335, lo.ToString("0") + " to " + hi.ToString("0"));
-        Check("gate, crystals, stars", Finite(Models.Gate(27)) && Finite(Models.Crystals(shape, 7)) && Finite(Models.Stars(1)));
+        Check("cockpit, rocks, stars", Finite(Models.Cockpit()) && Finite(Models.Rocks(shape, 7)) && Finite(Models.Stars(1)), Models.Cockpit().Tris.Count / 3 + " and " + Models.Rocks(shape, 7).Tris.Count / 3 + " triangles");
     }
 
     static bool Finite(MeshData m) => m.Verts.Count > 0 && m.Verts.All(v => !float.IsNaN(v.sqrMagnitude)) && m.Normals.All(n => n.magnitude > 0.5f);
@@ -321,13 +443,16 @@ static class Program
             foreach (var v in Vision)
             {
                 float worst = 99; string which = "";
-                foreach (var thing in new Dictionary<string, Color> { {"human", p.Human}, {"lander", p.Lander}, {"mutant", p.Mutant}, {"enemy shot", p.EnemyShot}, {"laser", p.Laser}, {"text", p.Text}, {"warning", p.Warning} })
+                foreach (var thing in new Dictionary<string, Color[]> { {"human", new[] { p.Human, p.HumanEdge }}, {"lander", new[] { p.Lander, p.LanderEdge }}, {"mutant", new[] { p.Mutant, p.MutantEdge }}, {"enemy shot", new[] { p.EnemyShot, p.EnemyShotEdge }}, {"laser", new[] { p.Laser }}, {"base", new[] { p.PadLight }}, {"text", new[] { p.Text }} })
+                    // Every object has a bright rim, so either the paint or the rim has to stand out.
                     foreach (Color back in new[] { p.Space, p.Ground })
                     {
-                        float c = Contrast(thing.Value, back, v.Value);
+                        float c = thing.Value.Max(x => Contrast(x, back, v.Value));
                         if (c < worst) { worst = c; which = thing.Key; }
                     }
                 Check(p.Name + ", " + v.Key + ": contrast at least 4.5", worst >= 4.5f, "lowest " + worst.ToString("0.0") + ", " + which);
+                float dial = new[] { p.Lander, p.Mutant, p.Text, p.Warning, p.Shield, p.Home }.Min(c => Contrast(c, p.Glass, v.Value));
+                Check(p.Name + ", " + v.Key + ": instruments at least 4.5", dial >= 4.5f, dial.ToString("0.0"));
             }
     }
 

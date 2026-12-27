@@ -50,6 +50,7 @@ namespace UnityEngine
         public float r, g, b, a;
         public Color(float r, float g, float b, float a) { this.r = r; this.g = g; this.b = b; this.a = a; }
         public static Color white => new Color(1, 1, 1, 1);
+        public static Color black => new Color(0, 0, 0, 1);
     }
 
     public static class Mathf
@@ -68,6 +69,7 @@ namespace UnityEngine
         public static int Min(int a, int b) => Math.Min(a, b);
         public static int Max(int a, int b) => Math.Max(a, b);
         public static float Clamp(float v, float a, float b) => MathF.Max(a, MathF.Min(b, v));
+        public static int Clamp(int v, int a, int b) => Math.Max(a, Math.Min(b, v));
         public static float Clamp01(float v) => Clamp(v, 0, 1);
         public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
         public static int FloorToInt(float v) => (int)MathF.Floor(v);

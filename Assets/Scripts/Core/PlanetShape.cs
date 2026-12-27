@@ -1,12 +1,22 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace HollowPlanet.Core
 {
-    /// <summary>A pit in the surface. Sealed in this version; the cave system will open behind it.</summary>
+    /// <summary>
+    /// A deep pit with a landing pad at the bottom. For now the pad is the base, and the gate under it is
+    /// sealed. The cave system will open behind it.
+    /// </summary>
     public struct CaveMouth
     {
         public Vector3 Dir;
         public float FloorRadius, RimRadius, Depth;
+    }
+
+    public struct Crater
+    {
+        public Vector3 Dir;
+        public float Radius;
     }
 
     /// <summary>The planet's surface as a pure function: direction in, distance from the centre out.</summary>
@@ -14,9 +24,13 @@ namespace HollowPlanet.Core
     {
         public const float Radius = 300f;
         public const float Ceiling = Radius + 150f;
-        const float Hills = 24f;
+        const float Hills = 17f, CraterReach = 1.5f;
+        const int Cells = 14, CraterCount = 300;
 
         public readonly CaveMouth[] Mouths;
+        public readonly List<Crater> Craters = new List<Crater>();
+        // Which craters matter where, so finding the ground stays fast. One list per square on a cube around the planet.
+        readonly Crater[][] near = new Crater[6 * Cells * Cells][];
         readonly int[] perm = new int[512];
 
         public PlanetShape(int seed)
@@ -36,6 +50,56 @@ namespace HollowPlanet.Core
                 new CaveMouth { Dir = new Vector3(0.45f, 0.35f, 1f).normalized, FloorRadius = 30f, RimRadius = 62f, Depth = 40f },
                 new CaveMouth { Dir = new Vector3(-0.7f, -0.3f, -0.8f).normalized, FloorRadius = 30f, RimRadius = 62f, Depth = 40f }
             };
+            MakeCraters(rng);
+        }
+
+        void MakeCraters(System.Random rng)
+        {
+            for (int i = 0; i < CraterCount; i++)
+            {
+                // Many small ones, a few big ones, like the real moon.
+                float u = Geo.Range(rng, 0f, 1f), r = 11f + 44f * u * u * u * u;
+                Vector3 d = Geo.RandomDir(rng);
+                if (!NearMouth(d, r * CraterReach + 4f)) Craters.Add(new Crater { Dir = d, Radius = r });
+            }
+            var found = new List<Crater>();
+            float reach = 1.5f / Cells; // more than the angle from a square's middle to its corner
+            for (int k = 0; k < near.Length; k++)
+            {
+                Vector3 mid = CellMiddle(k);
+                found.Clear();
+                foreach (Crater c in Craters)
+                    if (Geo.AngleDeg(mid, c.Dir) * Mathf.Deg2Rad < c.Radius * CraterReach / Radius + reach) found.Add(c);
+                near[k] = found.ToArray();
+            }
+        }
+
+        static Vector3 CellMiddle(int k)
+        {
+            int face = k / (Cells * Cells), i = k / Cells % Cells, j = k % Cells;
+            float a = (i + 0.5f) / Cells * 2f - 1f, b = (j + 0.5f) / Cells * 2f - 1f, s = face % 2 == 0 ? 1f : -1f;
+            return (face < 2 ? new Vector3(s, a, b) : face < 4 ? new Vector3(a, s, b) : new Vector3(a, b, s)).normalized;
+        }
+
+        static int CellOf(Vector3 d)
+        {
+            float x = Mathf.Abs(d.x), y = Mathf.Abs(d.y), z = Mathf.Abs(d.z);
+            int face; float a, b;
+            if (x >= y && x >= z) { face = d.x > 0f ? 0 : 1; a = d.y / x; b = d.z / x; }
+            else if (y >= z) { face = d.y > 0f ? 2 : 3; a = d.x / y; b = d.z / y; }
+            else { face = d.z > 0f ? 4 : 5; a = d.x / z; b = d.y / z; }
+            int i = Mathf.Min(Cells - 1, Mathf.FloorToInt((a + 1f) * 0.5f * Cells)), j = Mathf.Min(Cells - 1, Mathf.FloorToInt((b + 1f) * 0.5f * Cells));
+            return (face * Cells + Mathf.Max(0, i)) * Cells + Mathf.Max(0, j);
+        }
+
+        /// <summary>A bowl with a raised rim that fades into the land around it.</summary>
+        static float CraterHeight(float q, float r)
+        {
+            if (q >= CraterReach) return 0f;
+            float rim = 0.055f * r * Geo.Smooth(CraterReach, 1f, q);
+            if (q >= 1f) return rim;
+            float floor = Mathf.Max(-0.2f, (q * q - 1f) * 0.3f);
+            return 0.055f * r + floor * r;
         }
 
         /// <summary>Distance from the planet's centre to the ground in this (unit) direction.</summary>
@@ -43,6 +107,12 @@ namespace HollowPlanet.Core
         {
             float n = Noise(dir * 4f) + 0.5f * Noise(dir * 8.3f) + 0.2f * Noise(dir * 15f);
             float h = Radius + n * Hills;
+            Crater[] here = near[CellOf(dir)];
+            for (int i = 0; i < here.Length; i++)
+            {
+                float q = (dir - here[i].Dir).magnitude * Radius / here[i].Radius;
+                h += CraterHeight(q, here[i].Radius);
+            }
             for (int i = 0; i < Mouths.Length; i++)
             {
                 CaveMouth m = Mouths[i];
@@ -75,6 +145,24 @@ namespace HollowPlanet.Core
             for (int i = 0; i < Mouths.Length; i++)
                 if (Geo.AngleDeg(dir, Mouths[i].Dir) * Mathf.Deg2Rad * Radius < Mouths[i].RimRadius + margin) return true;
             return false;
+        }
+
+        /// <summary>Broad light and dark regions, from 0 (dark plains) to 1 (bright highlands).</summary>
+        public float Tone(Vector3 dir) { return Mathf.Clamp01(0.62f + 0.9f * Noise(dir * 2.1f + Vector3.up * 7f) + 0.35f * Noise(dir * 5.3f)); }
+
+        /// <summary>Index of the base this spot belongs to, or -1.</summary>
+        public int BaseAt(Vector3 dir)
+        {
+            for (int i = 0; i < Mouths.Length; i++)
+                if (Geo.AngleDeg(dir, Mouths[i].Dir) * Mathf.Deg2Rad * Radius < Mouths[i].RimRadius) return i;
+            return -1;
+        }
+
+        public CaveMouth NearestMouth(Vector3 dir)
+        {
+            CaveMouth best = Mouths[0];
+            foreach (CaveMouth m in Mouths) if (Vector3.Dot(m.Dir, dir) > Vector3.Dot(best.Dir, dir)) best = m;
+            return best;
         }
 
         float Noise(Vector3 p)

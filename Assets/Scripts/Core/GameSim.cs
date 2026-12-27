@@ -120,12 +120,24 @@ namespace HollowPlanet.Core
             StepDropOff(dt);
         }
 
-        /// <summary>Keeps the gun within reach of the nose and nudges it onto an enemy it almost points at.</summary>
-        public Vector3 AimGun(Vector3 from, Vector3 dir)
+        /// <summary>Where the gun points: the pilot's aim, kept within reach of the nose.</summary>
+        public Vector3 GunDirection(Vector3 dir)
         {
             dir = dir.sqrMagnitude < 0.01f ? Ship.Nose : dir.normalized;
             float off = Geo.AngleDeg(dir, Ship.Nose);
-            if (off > Tuning.AimCone) dir = Vector3.Slerp(Ship.Nose, dir, Tuning.AimCone / off).normalized;
+            return off > Tuning.AimCone ? Vector3.Slerp(Ship.Nose, dir, Tuning.AimCone / off).normalized : dir;
+        }
+
+        /// <summary>The spot to shoot at so that the shot and a moving enemy meet.</summary>
+        public static Vector3 LeadPoint(Vector3 from, Enemy e)
+        {
+            return e.Pos + e.Velocity * ((e.Pos - from).magnitude / Tuning.ShotSpeed);
+        }
+
+        /// <summary>The gun's direction, nudged onto an enemy it almost points at.</summary>
+        public Vector3 AimGun(Vector3 from, Vector3 dir)
+        {
+            dir = GunDirection(dir);
 
             float best = Tuning.AimAssist;
             Vector3 result = dir;
@@ -133,7 +145,7 @@ namespace HollowPlanet.Core
             {
                 float dist = (e.Pos - from).magnitude;
                 if (dist > Tuning.AssistRange) continue;
-                Vector3 lead = (e.Pos + e.Velocity * (dist / Tuning.ShotSpeed) - from).normalized;
+                Vector3 lead = (LeadPoint(from, e) - from).normalized;
                 float a = Geo.AngleDeg(dir, lead);
                 if (a < best) { best = a; result = lead; }
             }
@@ -301,6 +313,19 @@ namespace HollowPlanet.Core
             Emit(SimEventType.HookGrab, h.Pos, points);
         }
 
+        /// <summary>
+        /// The way to look for something: straight at it if nothing is in the way, or along the surface
+        /// if the planet is. Also gives the distance on that route.
+        /// </summary>
+        public Vector3 WayTo(Vector3 pos, out float distance, out bool clear)
+        {
+            Vector3 to = pos - Ship.Pos;
+            clear = Geo.SegmentDistance(Ship.Pos, pos, Vector3.zero) > PlanetShape.Radius - 8f;
+            if (clear) { distance = to.magnitude; return to / Mathf.Max(0.001f, distance); }
+            distance = Geo.AngleDeg(Ship.Pos, pos) * Mathf.Deg2Rad * Ship.Pos.magnitude;
+            return Geo.Tangent(pos, Ship.Up);
+        }
+
         void ResetHook()
         {
             Hook.State = HookState.Idle; Hook.Held = null; Hook.Target = null; Hook.Pos = Ship.Pos; Hook.Cooldown = 0f;
@@ -334,7 +359,14 @@ namespace HollowPlanet.Core
                     }
                     h.Heading = Geo.Tangent(h.Heading, up);
                     Vector3 next = (h.Pos + h.Heading * (Tuning.WalkSpeed * dt)).normalized;
-                    if (Planet.NearMouth(next, 2f) && !Planet.NearMouth(up, 2f)) h.Heading = -h.Heading;
+                    if (Planet.BaseAt(up) >= 0)
+                    {
+                        // People at a base stay on its floor. Only those who land on the slope walk down to it.
+                        CaveMouth m = Planet.NearestMouth(up);
+                        if (Geo.AngleDeg(next, m.Dir) * Mathf.Deg2Rad * PlanetShape.Radius > m.FloorRadius - 6f) h.Heading = Geo.Tangent(m.Dir, up);
+                        h.Pos = Planet.Ground((h.Pos + h.Heading * (Tuning.WalkSpeed * dt)).normalized);
+                    }
+                    else if (Planet.NearMouth(next, 2f) && !Planet.NearMouth(up, 2f)) h.Heading = -h.Heading;
                     else h.Pos = Planet.Ground(next);
                 }
                 else if (h.State == HumanState.Falling)
@@ -414,7 +446,7 @@ namespace HollowPlanet.Core
             {
                 Vector3 up = e.Pos.normalized;
                 e.Pos += up * (Tuning.LanderClimb * haste * dt);
-                e.Target.Pos = e.Pos - e.Pos.normalized * 4f;
+                e.Target.Pos = e.Pos - e.Pos.normalized * Tuning.CarryHang;
                 if (e.Pos.magnitude < PlanetShape.Radius + Tuning.MutateAltitude) return;
                 e.Target.State = HumanState.Dead;
                 Emit(SimEventType.HumanDied, e.Target.Pos);
@@ -435,9 +467,9 @@ namespace HollowPlanet.Core
 
             float ground = Planet.Height(e.Pos.normalized);
             float arc = Geo.AngleDeg(e.Pos, e.Target.Pos) * Mathf.Deg2Rad * PlanetShape.Radius;
-            float goal = arc < 5f ? ground + 3f : ground + Mathf.Lerp(12f, Tuning.CruiseAltitude, Mathf.Clamp01(arc / 90f));
+            float goal = arc < 5f ? ground + Tuning.CarryHang - 1f : ground + Mathf.Lerp(12f, Tuning.CruiseAltitude, Mathf.Clamp01(arc / 90f));
             e.Pos = Geo.StepOver(e.Pos, e.Target.Pos, Tuning.LanderSpeed * haste * dt, goal, 18f * haste * dt);
-            if ((e.Pos - e.Target.Pos).magnitude > 5f) return;
+            if ((e.Pos - e.Target.Pos).magnitude > Tuning.CarryHang + 1.5f) return;
 
             e.State = EnemyState.Carry;
             e.Target.State = HumanState.Carried;
@@ -451,7 +483,7 @@ namespace HollowPlanet.Core
             float bestAngle = 999f;
             foreach (Human h in Humans)
             {
-                if (h.State != HumanState.Walking) continue;
+                if (h.State != HumanState.Walking || Planet.BaseAt(h.Pos.normalized) >= 0) continue; // bases are safe
                 bool taken = false;
                 foreach (Enemy o in Enemies) if (o != e && o.Alive && o.Target == h) { taken = true; break; }
                 if (taken) continue;

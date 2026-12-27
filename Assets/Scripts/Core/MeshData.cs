@@ -5,102 +5,44 @@ using UnityEngine;
 namespace HollowPlanet.Core
 {
     /// <summary>
-    /// Builds flat-shaded shapes in code. Each triangle carries barycentric coordinates, which the Neon
-    /// shader turns into glowing edges. Raising a coordinate hides the edge opposite that corner.
+    /// A mesh being built in code. For solid objects the vertex colour is a recipe, not a colour:
+    /// red = brightness, green = how much accent colour, blue = how much it glows, alpha = 1 for painted
+    /// parts and 0 for bare dark metal. The Solid shader mixes the palette's colours from that.
+    /// Outline is the direction the bright rim is pushed out in, or zero for parts without one.
     /// </summary>
     public class MeshData
     {
         public readonly List<Vector3> Verts = new List<Vector3>();
         public readonly List<Vector3> Normals = new List<Vector3>();
         public readonly List<Color> Colors = new List<Color>();
-        public readonly List<Vector3> Bary = new List<Vector3>();
+        public readonly List<Vector3> Outline = new List<Vector3>();
         public readonly List<int> Tris = new List<int>();
 
-        public void Tri(Vector3 a, Vector3 b, Vector3 c, Color col, bool hideA = false, bool hideB = false, bool hideC = false)
+        public void Clear() { Verts.Clear(); Normals.Clear(); Colors.Clear(); Outline.Clear(); Tris.Clear(); }
+
+        public int Vert(Vector3 p, Vector3 n, Color c, Vector3 outline)
+        {
+            Verts.Add(p); Normals.Add(n); Colors.Add(c); Outline.Add(outline);
+            return Verts.Count - 1;
+        }
+
+        public void Face(int a, int b, int c) { Tris.Add(a); Tris.Add(b); Tris.Add(c); }
+
+        /// <summary>A face turned so that it can be seen from the side "outward" points to.</summary>
+        public void FaceOut(int a, int b, int c, Vector3 outward)
+        {
+            Vector3 n = Vector3.Cross(Verts[b] - Verts[a], Verts[c] - Verts[a]);
+            if (n.sqrMagnitude < 1e-18f) return;
+            if (Vector3.Dot(n, outward) >= 0f) Face(a, b, c); else Face(a, c, b);
+        }
+
+        /// <summary>A separate flat triangle.</summary>
+        public void Tri(Vector3 a, Vector3 b, Vector3 c, Color col)
         {
             Vector3 n = Vector3.Cross(b - a, c - a).normalized;
-            var hide = new Vector3(hideA ? 1f : 0f, hideB ? 1f : 0f, hideC ? 1f : 0f);
-            Add(a, n, col, new Vector3(1, 0, 0) + hide);
-            Add(b, n, col, new Vector3(0, 1, 0) + hide);
-            Add(c, n, col, new Vector3(0, 0, 1) + hide);
-        }
-
-        /// <summary>A triangle that faces away from "inside", whatever order its corners come in.</summary>
-        public void TriOut(Vector3 a, Vector3 b, Vector3 c, Vector3 inside, Color col, bool hideA = false, bool hideB = false, bool hideC = false)
-        {
-            if (Vector3.Dot(Vector3.Cross(b - a, c - a), a - inside) >= 0f) Tri(a, b, c, col, hideA, hideB, hideC);
-            else Tri(a, c, b, col, hideA, hideC, hideB);
-        }
-
-        public void QuadOut(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 inside, Color col)
-        {
-            TriOut(a, b, c, inside, col, false, true);
-            TriOut(a, c, d, inside, col, false, false, true);
-        }
-
-        /// <summary>A box from its centre and three half-axes.</summary>
-        public void Box(Vector3 c, Vector3 x, Vector3 y, Vector3 z, Color col)
-        {
-            QuadOut(c + x - y - z, c + x + y - z, c + x + y + z, c + x - y + z, c, col);
-            QuadOut(c - x - y - z, c - x + y - z, c - x + y + z, c - x - y + z, c, col);
-            QuadOut(c + y - x - z, c + y + x - z, c + y + x + z, c + y - x + z, c, col);
-            QuadOut(c - y - x - z, c - y + x - z, c - y + x + z, c - y - x + z, c, col);
-            QuadOut(c + z - x - y, c + z + x - y, c + z + x + y, c + z - x + y, c, col);
-            QuadOut(c - z - x - y, c - z + x - y, c - z + x + y, c - z - x + y, c, col);
-        }
-
-        public void Box(Vector3 c, float w, float h, float d, Color col)
-        {
-            Box(c, Vector3.right * (w / 2f), Vector3.up * (h / 2f), Vector3.forward * (d / 2f), col);
-        }
-
-        /// <summary>A square bar between two points.</summary>
-        public void Strut(Vector3 a, Vector3 b, float width, Color col)
-        {
-            Vector3 dir = (b - a).normalized, u = Geo.AnyTangent(dir), v = Vector3.Cross(dir, u);
-            Box((a + b) * 0.5f, u * (width / 2f), v * (width / 2f), (b - a) * 0.5f, col);
-        }
-
-        /// <summary>Spins a profile of (radius, height) points around the Y axis.</summary>
-        public void Lathe(Vector3 origin, int sides, Color col, params Vector2[] profile)
-        {
-            for (int p = 0; p < profile.Length - 1; p++)
-            {
-                Vector2 lo = profile[p], hi = profile[p + 1];
-                Vector3 inside = origin + Vector3.up * ((lo.y + hi.y) * 0.5f);
-                if (Mathf.Abs(lo.y - hi.y) < 1e-4f)
-                {
-                    // A flat ring or cap: the bottom one faces down, all others face up.
-                    inside += Vector3.up * (p == 0 && profile.Length > 2 && profile[profile.Length - 1].y > lo.y ? 1f : -1f);
-                }
-                for (int s = 0; s < sides; s++)
-                {
-                    Vector3 r0 = Spoke(s, sides), r1 = Spoke(s + 1, sides);
-                    Vector3 a = origin + r0 * lo.x + Vector3.up * lo.y, b = origin + r1 * lo.x + Vector3.up * lo.y;
-                    Vector3 c = origin + r1 * hi.x + Vector3.up * hi.y, d = origin + r0 * hi.x + Vector3.up * hi.y;
-                    if (lo.x < 1e-4f) TriOut(a, c, d, inside, col);
-                    else if (hi.x < 1e-4f) TriOut(a, b, c, inside, col);
-                    else QuadOut(a, b, c, d, inside, col);
-                }
-            }
-        }
-
-        static Vector3 Spoke(int i, int sides)
-        {
-            float a = Mathf.PI * 2f * i / sides;
-            return new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-        }
-
-        /// <summary>A pyramid standing on a direction, used for crystals and spikes.</summary>
-        public void Spike(Vector3 foot, Vector3 tip, float radius, int sides, Color col)
-        {
-            Vector3 dir = (tip - foot).normalized, u = Geo.AnyTangent(dir), v = Vector3.Cross(dir, u);
-            Vector3 inside = Vector3.Lerp(foot, tip, 0.2f);
-            for (int s = 0; s < sides; s++)
-            {
-                float a0 = Mathf.PI * 2f * s / sides, a1 = Mathf.PI * 2f * (s + 1) / sides;
-                TriOut(foot + (u * Mathf.Cos(a0) + v * Mathf.Sin(a0)) * radius, foot + (u * Mathf.Cos(a1) + v * Mathf.Sin(a1)) * radius, tip, inside, col);
-            }
+            int i = Vert(a, n, col, Vector3.zero);
+            Vert(b, n, col, Vector3.zero); Vert(c, n, col, Vector3.zero);
+            Face(i, i + 1, i + 2);
         }
 
         /// <summary>The 20 triangles of an icosahedron as unit vectors.</summary>
@@ -133,12 +75,6 @@ namespace HollowPlanet.Core
             Subdivide(ab, b, bc, depth - 1, leaf);
             Subdivide(ca, bc, c, depth - 1, leaf);
             Subdivide(ab, bc, ca, depth - 1, leaf);
-        }
-
-        void Add(Vector3 p, Vector3 n, Color c, Vector3 b)
-        {
-            Tris.Add(Verts.Count);
-            Verts.Add(p); Normals.Add(n); Colors.Add(c); Bary.Add(b);
         }
     }
 }

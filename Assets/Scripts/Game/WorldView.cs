@@ -22,6 +22,16 @@ namespace HollowPlanet.Game
 
             public void Begin() { seen.Clear(); }
 
+            /// <summary>Shows one of several shapes, for things that move their arms and legs.</summary>
+            public Transform Get(int id, Mesh shape)
+            {
+                Transform t = Get(id);
+                live[id].GetComponent<MeshFilter>().sharedMesh = shape;
+                return t;
+            }
+
+            public bool Has(int id) { return live.ContainsKey(id); }
+
             public Transform Get(int id)
             {
                 seen.Add(id);
@@ -45,7 +55,8 @@ namespace HollowPlanet.Game
 
         readonly GameSim sim;
         readonly Look look;
-        readonly Pool humans, landers, mutants, lasers, enemyShots;
+        readonly Pool humans, landers, mutants, lasers, enemyShots, shadows;
+        readonly Mesh[] walk = new Mesh[Models.StepFrames], flail = new Mesh[Models.StepFrames];
         readonly Transform handOpen, handClosed, rope, shockwave, stars;
         readonly ParticleSystem sparks;
         MaterialPropertyBlock block = new MaterialPropertyBlock();
@@ -53,16 +64,22 @@ namespace HollowPlanet.Game
         public WorldView(GameSim sim, Look look, Transform root)
         {
             this.sim = sim; this.look = look;
-            foreach (MeshData part in Models.Planet(sim.Planet, 5)) Look.Thing("Ground", root, Look.ToMesh(part, "Ground"), look.Ground);
-            Look.Thing("Crystals", root, Look.ToMesh(Models.Crystals(sim.Planet, 7), "Crystals"), look.Crystal);
+            foreach (MeshData part in Models.Planet(sim.Planet, 32)) Look.Thing("Ground", root, Look.ToMesh(part, "Ground"), look.Ground);
+            Look.Thing("Rocks", root, Look.ToMesh(Models.Rocks(sim.Planet, 7), "Rocks"), look.Ground);
             foreach (CaveMouth m in sim.Planet.Mouths)
             {
-                Transform gate = Look.Thing("Cave gate", root, Look.ToMesh(Models.Gate(m.FloorRadius * 0.9f), "Gate"), look.Gate).transform;
-                gate.position = m.Dir * (PlanetShape.Radius - m.Depth);
-                gate.rotation = Quaternion.FromToRotation(Vector3.up, m.Dir);
+                Transform pad = Look.Thing("Base", root, Look.ToMesh(Models.Base(m.FloorRadius * 0.8f), "Base"), look.Base).transform;
+                pad.position = m.Dir * (PlanetShape.Radius - m.Depth);
+                pad.rotation = Quaternion.FromToRotation(Vector3.up, m.Dir);
             }
 
-            humans = new Pool(root, Look.ToMesh(Models.Human(), "Human"), look.Human);
+            for (int i = 0; i < Models.StepFrames; i++)
+            {
+                walk[i] = Look.ToMesh(Models.Human(false, i), "Person walking " + i);
+                flail[i] = Look.ToMesh(Models.Human(true, i), "Person in the air " + i);
+            }
+            humans = new Pool(root, walk[0], look.Human);
+            shadows = new Pool(root, Look.ToMesh(Models.Shadow(), "Shadow"), look.Shadow);
             landers = new Pool(root, Look.ToMesh(Models.Lander(), "Lander"), look.Lander);
             mutants = new Pool(root, Look.ToMesh(Models.Mutant(), "Mutant"), look.Mutant);
             lasers = new Pool(root, Look.ToMesh(Models.Laser(), "Laser"), look.Laser);
@@ -70,9 +87,9 @@ namespace HollowPlanet.Game
 
             handOpen = Look.Thing("Hand open", root, Look.ToMesh(Models.Hand(true), "Hand open"), look.Hand).transform;
             handClosed = Look.Thing("Hand closed", root, Look.ToMesh(Models.Hand(false), "Hand closed"), look.Hand).transform;
-            var cable = new MeshData();
+            var cable = new Solid();
             cable.Box(Vector3.forward * 0.5f, 1f, 1f, 1f, Color.white);
-            rope = Look.Thing("Cable", root, Look.ToMesh(cable, "Cable"), look.Rope).transform;
+            rope = Look.Thing("Cable", root, Look.ToMesh(cable.Mesh, "Cable"), look.Rope).transform;
             shockwave = Look.Thing("Shockwave", root, Look.ToMesh(Models.Ball(3), "Shockwave"), look.Shockwave).transform;
             stars = Look.Thing("Stars", root, Look.ToMesh(Models.Stars(11), "Stars"), look.Stars).transform;
             sparks = MakeSparks(root);
@@ -83,37 +100,49 @@ namespace HollowPlanet.Game
             stars.position = cameraPos;
             float t = Time.time;
 
-            humans.Begin();
+            humans.Begin(); shadows.Begin();
             foreach (Human h in sim.Humans)
             {
                 if (h.State == HumanState.Aboard || !h.Alive) continue;
-                Transform tr = humans.Get(h.Id);
+                bool air = h.State != HumanState.Walking;
+                int frame = (int)((t * (air ? 1.6f : 0.95f) + h.Id * 0.37f) * Models.StepFrames) % Models.StepFrames;
+                Transform tr = humans.Get(h.Id, air ? flail[frame] : walk[frame]);
                 Vector3 up = h.Pos.normalized;
                 Quaternion q = Quaternion.LookRotation(Geo.Tangent(h.Heading, up), up);
-                // Walkers waddle, anyone in the air flails.
-                bool air = h.State != HumanState.Walking;
-                q *= Quaternion.Euler(air ? Mathf.Sin(t * 9f + h.Id) * 25f : 0f, 0f, Mathf.Sin(t * (air ? 11f : 6f) + h.Id) * (air ? 30f : 7f));
+                if (h.State == HumanState.Falling) q *= Quaternion.Euler(Mathf.Sin(t * 2.1f + h.Id) * 35f, 0f, Mathf.Sin(t * 2.7f + h.Id) * 30f);
                 tr.SetPositionAndRotation(h.Pos, q);
+                Shade(h.Id, h.Pos, 1.7f);
             }
             humans.End();
 
+            float follow = 1f - Mathf.Exp(-5f * Time.deltaTime);
             landers.Begin(); mutants.Begin();
             foreach (Enemy e in sim.Enemies)
             {
-                Vector3 up = e.Pos.normalized;
+                Vector3 up = e.Pos.normalized, ahead = Geo.Tangent(e.Velocity, up);
+                float wave = t + e.Seed;
+                Pool pool = e.Kind == EnemyKind.Lander ? landers : mutants;
+                bool isNew = !pool.Has(e.Id);
+                Transform tr = pool.Get(e.Id);
+                Quaternion want;
                 if (e.Kind == EnemyKind.Lander)
                 {
-                    float spin = t * (e.State == EnemyState.Hunt ? 400f : 70f) + e.Seed * 40f;
-                    landers.Get(e.Id).SetPositionAndRotation(e.Pos, Quaternion.AngleAxis(spin, up) * Quaternion.FromToRotation(Vector3.up, up));
+                    // Leans into its flight. Turns slowly while climbing with someone.
+                    float level = Vector3.Dot(e.Velocity, ahead);
+                    if (level < 3f) ahead = Geo.Rotate(Geo.AnyTangent(up), up, wave * 25f % 360f);
+                    want = Quaternion.LookRotation(ahead, up) * Quaternion.Euler(Mathf.Min(level, 30f) * 0.7f + Mathf.Sin(wave * 1.3f) * 3f, 0f, Mathf.Sin(wave * 1.9f) * 5f);
                 }
                 else
                 {
-                    Transform tr = mutants.Get(e.Id);
-                    tr.SetPositionAndRotation(e.Pos, Quaternion.Euler(t * 210f + e.Seed * 30f, t * 160f, 0f));
-                    tr.localScale = Vector3.one * (1f + 0.18f * Mathf.Sin(t * 12f + e.Seed));
+                    // Nose along its path, rolling as it weaves.
+                    Vector3 nose = e.Velocity.sqrMagnitude > 1f ? e.Velocity.normalized : ahead;
+                    if (Mathf.Abs(Vector3.Dot(nose, up)) > 0.95f) nose = ahead;
+                    want = Quaternion.LookRotation(nose, up) * Quaternion.Euler(0f, 0f, Mathf.Sin(wave * 2.3f) * 50f);
                 }
+                tr.SetPositionAndRotation(e.Pos, isNew ? want : Quaternion.Slerp(tr.rotation, want, follow));
+                Shade(e.Id, e.Pos, 4f);
             }
-            landers.End(); mutants.End();
+            landers.End(); mutants.End(); shadows.End();
 
             lasers.Begin(); enemyShots.Begin();
             foreach (Shot s in sim.Shots)
@@ -125,6 +154,17 @@ namespace HollowPlanet.Game
 
             DrawHook();
             DrawShockwave();
+        }
+
+        /// <summary>A soft shadow straight below. It shows how high things are.</summary>
+        void Shade(int id, Vector3 pos, float size)
+        {
+            float height = sim.Planet.Clearance(pos);
+            if (height > 70f || height < -1f) return;
+            Vector3 up = pos.normalized, normal = sim.Planet.Normal(up);
+            Transform s = shadows.Get(id);
+            s.SetPositionAndRotation(sim.Planet.Ground(up) + normal * 0.25f, Quaternion.FromToRotation(Vector3.up, normal));
+            s.localScale = Vector3.one * (size * (1f - height / 110f));
         }
 
         void DrawHook()

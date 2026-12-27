@@ -118,9 +118,17 @@ namespace HollowPlanet.Game
 
             ship.SetPositionAndRotation(sim.Ship.Pos, Quaternion.LookRotation(sim.Ship.Nose, sim.Ship.Roof));
             world.Draw(cam.transform.position);
-            cockpit.Draw(input, sim.Hook.State == HookState.Idle && sim.Aboard < Tuning.Seats, BigText(), SmallText(), cam.transform.position);
+            cockpit.Draw(input, sim.Hook.State == HookState.Idle && sim.Aboard < Tuning.Seats, BigText(), SmallText(), Sight());
             sound.Update(menu.Open);
             UpdateComfort(dt);
+        }
+
+        /// <summary>What the player can see. A headset shows more at the edges, but you barely notice things there.</summary>
+        View Sight()
+        {
+            Transform t = cam.transform;
+            float half = headset ? 0.9f : Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            return new View { Eye = t.position, Forward = t.forward, Right = t.right, Up = t.up, Height = half, Width = headset ? 0.9f : half * cam.aspect };
         }
 
         Vector3 Pointing(PilotControls.Hand hand)

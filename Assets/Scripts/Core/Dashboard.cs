@@ -66,6 +66,34 @@ namespace HollowPlanet.Core
 
         public static Vector3 Normal(float x, float y) { return (Point(x, y, 1f) - Point(x, y, 0f)).normalized; }
 
+        static readonly Vector3[] edge = Edge();
+
+        static Vector3[] Edge()
+        {
+            var p = new List<Vector3> { new Vector3(-0.74f, -0.4f, -0.9f) };
+            p.AddRange(Curve.Sample(Top, 48));
+            p.Add(new Vector3(0.74f, -0.4f, -0.9f));
+            return p.ToArray();
+        }
+
+        /// <summary>True when the dashboard, a side rail or the seat back is in the way of something far off. In ship axes.</summary>
+        public static bool Hides(Vector3 eye, Vector3 way, float margin)
+        {
+            const float Pad = 0.03f;
+            for (int i = 1; i < edge.Length; i++)
+            {
+                Vector3 a = edge[i - 1] - eye, b = edge[i] - eye;
+                // Find where the edge passes above or below the line of sight.
+                float ca = a.x * way.z - a.z * way.x, cb = b.x * way.z - b.z * way.x;
+                if (ca > 0f || cb <= 0f) continue;
+                Vector3 p = Vector3.Lerp(a, b, ca / (ca - cb));
+                float flat = way.x * way.x + way.z * way.z, reach = (p.x * way.x + p.z * way.z) / flat;
+                if (reach > 0f) return way.y * reach < p.y + Pad + margin;
+            }
+            // Only the seat back is left. It closes the gap behind the pilot, up to a little above the head.
+            return way.y * 0.92f < -way.z;
+        }
+
         /// <summary>A frame standing on the console, for buttons and levers. Z points forward along the surface.</summary>
         public static Frame Mount(Vector2 at)
         {

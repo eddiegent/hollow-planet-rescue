@@ -225,14 +225,15 @@ static class Program
         var right = new Enemy { Id = 2, Pos = me.Pos + me.Right * 90 + me.Up * 10 };
         var behind = new Enemy { Id = 3, Kind = EnemyKind.Mutant, Pos = me.Pos - me.Nose * 80 - me.Right * 30 };
         s.Enemies.AddRange(new[] { ahead, right, behind });
-        t.Update(s, default);
+        t.Update(s, default, View.Screen(me));
         Check("locks the enemy ahead", t.Lock == ahead);
         Vector3 lead = GameSim.LeadPoint(me.Pos, ahead);
         float hit = (lead - me.Pos).magnitude / Tuning.ShotSpeed;
         Check("a shot at the lead circle hits", (ahead.Pos + ahead.Velocity * hit - lead).magnitude < ahead.Radius);
-        t.Update(s, lead - me.Pos);
+        t.Update(s, lead - me.Pos, View.Screen(me));
         Check("crosshair closes when on target", t.OnTarget);
         Check("arrows for what is out of view", t.Threats.Count == 2, t.Threats.Count.ToString());
+        Check("an enemy on screen has no arrow and no radar symbol, one off screen has both", t.InSight(ahead) && !t.InSight(right) && !t.InSight(behind));
         Check("arrow points right for right", t.Threats.Any(x => x.Kind == ThreatKind.Lander && Math.Cos(x.Angle) > 0.95));
         Check("arrow points left for behind and left", t.Threats.Any(x => x.Kind == ThreatKind.Mutant && Math.Cos(x.Angle) < -0.9));
         // Follow the arrow until each enemy is in view, the way a player would.
@@ -242,28 +243,47 @@ static class Program
             s.Enemies.Clear(); s.Enemies.Add(e); e.Velocity = default;
             Vector3 pos = me.Pos, heading = me.Heading;
             int i = 0;
-            for (t.Update(s, default); t.Threats.Count > 0 && i < 72 * 5; i++)
+            for (t.Update(s, default, View.Screen(me)); t.Threats.Count > 0 && i < 72 * 5; i++)
             {
                 float a = t.Threats[0].Angle;
                 me.Step(new PilotInput { Steer = new Vector2(MathF.Cos(a), MathF.Sin(a)) }, s.Planet, Dt);
-                t.Update(s, default);
+                t.Update(s, default, View.Screen(me));
             }
-            if (Geo.AngleDeg(me.Nose, e.Pos - me.Pos) > Tuning.InView + 1) found = false;
+            if (!t.InSight(e)) found = false;
             me.Place(pos, heading);
         }
         Check("following an arrow brings the enemy into view", found);
 
         var far = new Enemy { Id = 4, Pos = Geo.Rotate(me.Pos, me.Right, 100) };
         s.Enemies.Clear(); s.Enemies.Add(far);
-        t.Update(s, default);
+        t.Update(s, default, View.Screen(me));
         bool ahead4 = Vector3.Dot(Geo.Tangent(far.Pos, me.Up), me.Heading) > 0;
         Check("nothing locks through the planet", t.Lock == null && t.Threats.Count == 1, "distance " + (t.Threats.Count > 0 ? t.Threats[0].Distance.ToString("0") : "") + (ahead4 ? " ahead" : " behind"));
 
         s.Enemies.Clear();
         var carrier = new Enemy { Id = 5, State = EnemyState.Carry, Target = s.Humans[0], Pos = Geo.Rotate(me.Pos, me.Up, 0) + me.Right * 250 };
         s.Enemies.Add(new Enemy { Id = 6, Pos = me.Pos + me.Right * 60 }); s.Enemies.Add(carrier);
-        t.Update(s, default);
+        t.Update(s, default, View.Screen(me));
         Check("abductions come first", t.Threats.Count > 0 && t.Threats[0].Carrying);
+    
+        // What counts as on screen, from a level ship.
+        bool Seen(Vector3 to) { return Targeting.Sees(s, View.Screen(me), me.Pos + to, 0f); }
+        me.Place(me.Up * (s.Planet.Height(me.Up) + 60f), me.Heading);
+        Check("near the edge of the screen is on screen", Seen(me.Nose * 60 + me.Right * 70) && Seen(me.Nose * 60 - me.Right * 70) && Seen(me.Nose * 60 + me.Roof * 33));
+        Check("past the edge of the screen is not", !Seen(me.Nose * 60 + me.Right * 85) && !Seen(me.Nose * 60 - me.Right * 85) && !Seen(me.Nose * 60 + me.Roof * 42));
+        Check("behind the dashboard is not", !Seen(me.Nose * 60 - me.Roof * 28) && Seen(me.Nose * 60 - me.Roof * 8));
+        Vector3 low = s.Planet.Ground(Geo.Rotate(me.Up, me.Right, 38));
+        Check("over the horizon is not", !Targeting.Sees(s, View.Screen(me), low, 0f));
+        // Looking over your shoulder in a headset.
+        var side = new View { Eye = me.Pos, Forward = me.Right, Right = -me.Nose, Up = me.Roof, Width = 0.9f, Height = 0.9f };
+        Check("follows where you look", Targeting.Sees(s, side, me.Pos + me.Right * 60, 0f) && !Targeting.Sees(s, side, me.Pos + me.Nose * 60, 0f));
+        side.Forward = -me.Nose; side.Right = -me.Right;
+        Check("the seat is in the way behind you", !Targeting.Sees(s, side, me.Pos - me.Nose * 60, 0f));
+
+        s.Enemies.Clear();
+        for (int i = 0; i < 12; i++) s.Enemies.Add(new Enemy { Id = 20 + i, Pos = me.Pos + Geo.Rotate(-me.Nose, me.Roof, i * 10 - 55) * 90 + me.Roof * (i * 13 % 60) });
+        t.Update(s, default, View.Screen(me));
+        Check("never more than two arrows on a side", t.Threats.Count(x => x.OnLeft) <= 2 && t.Threats.Count(x => !x.OnLeft) <= 2 && t.Threats.Count >= 2, t.Threats.Count.ToString());
     }
 
     static void Drawing()
@@ -276,7 +296,7 @@ static class Program
         {
             PilotInput input = Pilot(s);
             s.Step(input, Dt);
-            t.Update(s, input.AimDir);
+            t.Update(s, input.AimDir, View.Screen(s.Ship));
             ins.DrawScreens(s, t, Palette.All[0], i * Dt, Dt);
             ins.DrawHud(s, t, input, true, s.Ship.Pos, Palette.All[0], i * Dt);
             most = Math.Max(most, ins.Screens.Mesh.Verts.Count + ins.Hud.Mesh.Verts.Count);

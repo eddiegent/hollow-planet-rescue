@@ -93,7 +93,7 @@ namespace HollowPlanet.Game
             return (d - button.Y * height).magnitude < 0.085f && height < 0.08f && height > -0.08f;
         }
 
-        public void Draw(PilotInput input, bool handReady, string bigText, string smallText, Vector3 eye)
+        public void Draw(PilotInput input, bool handReady, string bigText, string smallText, View view)
         {
             bool playing = sim.Phase == Phase.Playing || sim.Phase == Phase.WaveClear;
             Palette p = Settings.Palette;
@@ -104,7 +104,7 @@ namespace HollowPlanet.Game
             pointsTime -= Time.deltaTime;
             if (pointsTime <= 0f) points.Set("");
 
-            aim.Update(sim, input.AimDir);
+            aim.Update(sim, input.AimDir, view);
             Instruments.IconScale = Settings.IconScale;
             Instruments.DrawScreens(sim, aim, p, Time.time, Time.deltaTime);
             Look.ToMesh(Instruments.Screens.Mesh, "Screens", screens);
@@ -113,8 +113,8 @@ namespace HollowPlanet.Game
             hud.gameObject.SetActive(marks);
             if (marks)
             {
-                hud.localPosition = ship.InverseTransformPoint(eye);
-                Instruments.DrawHud(sim, aim, input, handReady, eye, p, Time.time);
+                hud.localPosition = ship.InverseTransformPoint(view.Eye);
+                Instruments.DrawHud(sim, aim, input, handReady, view.Eye, p, Time.time);
                 Look.ToMesh(Instruments.Hud.Mesh, "Aiming marks", hudMesh);
             }
 

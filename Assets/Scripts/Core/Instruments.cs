@@ -14,7 +14,7 @@ namespace HollowPlanet.Core
         public float IconScale = 1f;
 
         // The view ahead is laid out on a sheet this far away, where one unit is about a pixel on a 1440 wide screen.
-        const float Far = 40f, Pixel = Far / 557f, RingRadius = 168f;
+        const float Far = 40f, Pixel = Far / 557f;
         const float SlowBlink = 2f;
 
         readonly string[] numbers = new string[1000];
@@ -72,18 +72,20 @@ namespace HollowPlanet.Core
 
             DrawScope(d, sim, aim, p, slow);
 
-            // Speed bends around the left of the radar.
+            DrawThreats(d, aim, p, time);
+
+            // Speed bends around the arrows on the left.
             float speed = Mathf.Clamp01(sim.Ship.Velocity.magnitude / Tuning.MaxSpeed);
-            d.Begin().Arc(0f, 0f, 545f, 152f, 208f, 14).Line(46f, false, Panel.Fade(p.Line, 0.9f));
-            d.Begin().Arc(0f, 0f, 545f, 152.6f, 207.4f, 14).Line(36f, false, p.Glass);
-            if (speed > 0.01f) d.Begin().Arc(0f, 0f, 545f, 153.4f, 153.4f + 53.2f * speed, 14).Line(28f, false, p.Text);
+            d.Begin().Arc(0f, 0f, 790f, 163f, 197f, 14).Line(46f, false, Panel.Fade(p.Line, 0.9f));
+            d.Begin().Arc(0f, 0f, 790f, 163.4f, 196.6f, 14).Line(36f, false, p.Glass);
+            if (speed > 0.01f) d.Begin().Arc(0f, 0f, 790f, 164f, 164f + 32f * speed, 14).Line(28f, false, p.Text);
 
             // Bombs follow the same curve on the right.
             int slots = Mathf.Clamp(sim.Bombs, Tuning.Bombs, 5);
-            float step = slots == 3 ? 17f : slots == 4 ? 13f : 10.4f, size = slots == 3 ? 44f : slots == 4 ? 38f : 32f;
+            float step = slots == 3 ? 11f : slots == 4 ? 8.6f : 7f, size = slots == 3 ? 40f : slots == 4 ? 36f : 32f;
             for (int i = 0; i < slots; i++)
             {
-                float a = (i - (slots - 1) / 2f) * step * Mathf.Deg2Rad, x = Mathf.Cos(a) * 555f, y = Mathf.Sin(a) * 555f;
+                float a = (i - (slots - 1) / 2f) * step * Mathf.Deg2Rad, x = Mathf.Cos(a) * 800f, y = Mathf.Sin(a) * 800f;
                 bool full = i >= slots - sim.Bombs;
                 if (full && !(bombFlash > 0f && blink)) d.Disc(x, y, size, p.Warning, 18); else d.Disc(x, y, size, p.Off, 18);
                 d.Ring(x, y, size, 6f, bombFlash > 0f && blink ? p.Text : p.Warning, 18);
@@ -97,21 +99,22 @@ namespace HollowPlanet.Core
             d.Line(7f, true, shield);
             for (int i = 0; i < Tuning.Shields; i++)
             {
-                float x = -1105f + i * 152f, y = -180f - i * 9f;
-                d.Begin().To(x + 14f, y).To(x + 148f, y - 9f).To(x + 134f, y + 116f).To(x, y + 122f);
+                float x = -1112f + i * 101f, y = -180f - i * 7f;
+                d.Begin().To(x + 12f, y).To(x + 98f, y - 6f).To(x + 86f, y + 116f).To(x, y + 122f);
                 d.Fill(i < sim.Shields ? shield : p.Off);
                 d.Line(6f, true, shield);
             }
-            int ships = Mathf.Min(sim.Lives, 3);
+            // More than three ships become one and a number.
+            int ships = sim.Lives > 3 ? 1 : sim.Lives;
             Color ship = lifeFlash > 0f && blink ? p.Warning : p.Text;
-            for (int i = 0; i < ships; i++) d.Ship(-1195f + i * 160f, 95f, 66f, ship);
-            if (sim.Lives > 3) d.Text("+" + numbers[Mathf.Min(99, sim.Lives - 3)], -735f, 132f, 80f, ship);
+            for (int i = 0; i < ships; i++) d.Ship(-1190f + i * 130f, 95f, 62f, ship);
+            if (sim.Lives > 3) d.Text(numbers[Mathf.Min(99, sim.Lives)], -1090f, 132f, 84f, ship);
 
             // Right wing: seats, and the way to the nearest base.
             for (int i = 0; i < Tuning.Seats; i++)
             {
                 bool full = i < sim.Aboard, wave = seatFlash > 0f && blink;
-                d.Person(720f + i * 98f, -118f + i * 5f, 66f, full ? wave ? p.Warning : p.Text : p.Off, wave && !full ? p.Text : p.Home);
+                d.Person(892f + i * 76f, -118f + i * 5f, 54f, full ? wave ? p.Warning : p.Text : p.Off, wave && !full ? p.Text : p.Home);
             }
             CaveMouth home = sim.Planet.NearestMouth(sim.Ship.Up);
             Vector3 way = Geo.Tangent(home.Dir, sim.Ship.Up);
@@ -119,16 +122,44 @@ namespace HollowPlanet.Core
             float metres = Geo.AngleDeg(home.Dir, sim.Ship.Up) * Mathf.Deg2Rad * PlanetShape.Radius;
             // With people aboard the way home is worth noticing.
             Color hc = sim.Aboard > 0 && slow ? p.Text : p.Home;
-            d.Home(745f, 85f, 52f, hc);
-            if (metres < home.FloorRadius) d.Ring(920f, 85f, 58f, 16f, hc); else d.Arrow(920f, 85f, 78f, bearing, hc);
-            d.Text(Number(metres), 1255f, 128f, 92f, hc, 1);
+            d.Home(912f, 85f, 44f, hc);
+            if (metres < home.FloorRadius) d.Ring(1030f, 85f, 46f, 13f, hc); else d.Arrow(1030f, 85f, 58f, bearing, hc);
+            d.Text(Number(metres), 1288f, 122f, 78f, hc, 1);
         }
 
         string Number(float v) { return numbers[Mathf.Clamp(Mathf.FloorToInt(v + 0.5f), 0, 999)]; }
 
         /// <summary>
+        /// Arrows for threats you cannot see: the ones to your left are left of the radar, the others right of it.
+        /// They point the way to steer. Bigger is closer.
+        /// </summary>
+        void DrawThreats(Panel d, Targeting aim, Palette p, float time)
+        {
+            for (int s = -1; s <= 1; s += 2)
+            {
+                int count = 0;
+                foreach (Threat t in aim.Threats) if (t.OnLeft == s < 0) count++;
+                foreach (Threat t in aim.Threats)
+                {
+                    if (t.OnLeft != s < 0) continue;
+                    // The one to steer up for goes above the one to steer down for.
+                    int row = 0;
+                    foreach (Threat o in aim.Threats) if (o.OnLeft == t.OnLeft && Mathf.Sin(o.Angle) > Mathf.Sin(t.Angle)) row++;
+                    float y = (row - (count - 1) / 2f) * 225f - 28f, size = Mathf.Lerp(34f, 52f, Mathf.Clamp01(1f - t.Distance / 320f));
+                    bool person = t.Kind == ThreatKind.Person || t.Carrying;
+                    if (person) size = Mathf.Max(size, 44f) * (1f + 0.12f * Mathf.Sin(time * 9f));
+                    Color c = t.Kind == ThreatKind.Lander ? p.Warning : t.Kind == ThreatKind.Mutant ? p.Mutant : p.Text;
+                    Symbol(d, t.Kind, s * 522f, y, 36f, p);
+                    if (t.Carrying) d.Person(s * 586f, y + 6f, 32f, p.Text, p.Text);
+                    d.Dart(s * 664f, y, size, t.Angle, c, p.MutantEdge, 6f);
+                    d.Text(Number(t.Distance), s * 595f, y + 118f, 66f, c, 0);
+                }
+            }
+        }
+
+        /// <summary>
         /// The radar: you are in the middle, ahead is up, and the edge is the far side of the planet.
-        /// Close things are spread out. A stem shows how far something is above or below you.
+        /// Close things are spread out. Enemies you can see are left out. A stem shows how far something is above or below you.
         /// </summary>
         void DrawScope(Panel d, GameSim sim, Targeting aim, Palette p, bool slow)
         {
@@ -147,7 +178,7 @@ namespace HollowPlanet.Core
             }
             foreach (Enemy e in sim.Enemies)
             {
-                if (!e.Alive) continue;
+                if (!e.Alive || aim.InSight(e)) continue;
                 Vector2 v = Spot(sim, e.Pos);
                 float rise = e.Pos.magnitude - sim.Ship.Pos.magnitude, r = (e.Kind == EnemyKind.Lander ? 31f : 40f) * IconScale;
                 bool carrying = e.State == EnemyState.Carry;
@@ -185,22 +216,6 @@ namespace HollowPlanet.Core
             d.Clear();
             Ship ship = sim.Ship;
             Color faint = Panel.Fade(p.Text, 0.35f), line = p.Text;
-
-            // Threat arrows sit on a ring around the nose and point the way to turn.
-            Face(d, Vector3.forward);
-            d.Ring(0f, 0f, RingRadius, 2f, faint, 64);
-            foreach (Threat t in aim.Threats)
-            {
-                float near = Mathf.Clamp01(1f - t.Distance / 320f), size = Mathf.Lerp(14f, 30f, near);
-                if (t.Kind == ThreatKind.Person || t.Carrying) size = Mathf.Max(size, 22f) * (1f + 0.12f * Mathf.Sin(time * 9f));
-                Color c = t.Kind == ThreatKind.Lander ? p.Warning : t.Kind == ThreatKind.Mutant ? p.Mutant : p.Text;
-                float x = Mathf.Cos(t.Angle) * RingRadius, y = -Mathf.Sin(t.Angle) * RingRadius, side = x >= 0f ? 1f : -1f, sx = x + side * (size + 26f);
-                d.Dart(x, y, size, t.Angle, c, p.MutantEdge, 2.5f);
-                float icon = 13f + size * 0.25f;
-                Symbol(d, t.Kind, sx, y, icon, p);
-                if (t.Carrying) d.Person(sx, y + icon + 15f, 12f, p.Text, p.Text);
-                d.Text(Number(t.Distance), sx + side * (icon + 10f), y + 10f, 20f, c, side > 0f ? -1 : 1);
-            }
 
             // Crosshair: where the gun points. It closes up when a shot would hit.
             Face(d, Local(ship, aim.Gun));

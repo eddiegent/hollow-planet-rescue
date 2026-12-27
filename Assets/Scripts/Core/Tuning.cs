@@ -15,8 +15,9 @@ namespace HollowPlanet.Core
         public const float AimCone = 50f, AimAssist = 5f, AssistRange = 220f;
 
         // Targeting: how far off the crosshair an enemy can be and still get locked, and what counts as "in view"
-        public const float LockCone = 20f, LockRange = 260f, InView = 24f;
-        public const int ThreatArrows = 3;
+        public const float LockCone = 20f, LockRange = 260f;
+        /// <summary>The most arrows on each side of the radar.</summary>
+        public const int ThreatArrows = 2;
 
         // Grappling hand
         public const float HookRange = 75f, HookSpeed = 170f, ReelSpeed = 130f, HookAssist = 14f;

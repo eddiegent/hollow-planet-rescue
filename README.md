@@ -55,12 +55,13 @@ The instruments use symbols and numbers instead of words. Everywhere you look, a
 - The **crosshair** shows where your guns point. It closes up when a shot would hit.
 - Yellow **corner brackets** mark the enemy you are locked on to, with its distance.
 - The **small circle with a dot** shows where that enemy will be when your shot arrives. Put the crosshair on it and fire.
-- **Arrows on the large ring** point the way to turn for threats you cannot see. Bigger means closer. An arrow with a figure beside it means someone is being taken.
 
 **On the dashboard**
 
 - The **radar** is in the middle. You are at the centre, ahead is up, and the edge is the far side of the moon. A stem shows how far something is above or below you.
-- On its left are your speed, shield and spare ships. On its right are smart bombs, the six seats, and an arrow with the distance to the nearest base.
+- **Arrows beside the radar** point the way to steer for threats you cannot see, with their distance. Threats to your left are on the left, threats to your right on the right. Bigger means closer. A figure next to the triangle means someone is being taken.
+- An enemy you can see through the canopy has no arrow and no symbol on the radar. Both come back when it leaves your view.
+- Further left are your speed, shield and ships. Further right are smart bombs, the six seats, and an arrow with the distance to the nearest base.
 
 ![A base at the bottom of a crater](Docs/preview-base.png)
 

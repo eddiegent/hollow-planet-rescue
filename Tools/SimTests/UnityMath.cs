@@ -10,6 +10,8 @@ namespace UnityEngine
         public static Vector2 zero => default;
         public float magnitude => MathF.Sqrt(x * x + y * y);
         public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y);
+        public static Vector2 operator -(Vector2 a, Vector2 b) => new Vector2(a.x - b.x, a.y - b.y);
+        public static Vector2 operator /(Vector2 a, float s) => new Vector2(a.x / s, a.y / s);
         public static Vector2 operator *(Vector2 a, float s) => new Vector2(a.x * s, a.y * s);
         public static Vector2 Lerp(Vector2 a, Vector2 b, float t) { t = Mathf.Clamp01(t); return new Vector2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); }
         public static Vector2 ClampMagnitude(Vector2 v, float m) => v.magnitude > m ? v * (m / v.magnitude) : v;
@@ -35,6 +37,8 @@ namespace UnityEngine
         public static Vector3 operator *(Vector3 a, float s) => new Vector3(a.x * s, a.y * s, a.z * s);
         public static Vector3 operator *(float s, Vector3 a) => a * s;
         public static Vector3 operator /(Vector3 a, float s) => new Vector3(a.x / s, a.y / s, a.z / s);
+        public static Vector3 Min(Vector3 a, Vector3 b) => new Vector3(MathF.Min(a.x, b.x), MathF.Min(a.y, b.y), MathF.Min(a.z, b.z));
+        public static Vector3 Max(Vector3 a, Vector3 b) => new Vector3(MathF.Max(a.x, b.x), MathF.Max(a.y, b.y), MathF.Max(a.z, b.z));
         public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
         public static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a + (b - a) * Mathf.Clamp01(t);
@@ -49,6 +53,7 @@ namespace UnityEngine
     {
         public float r, g, b, a;
         public Color(float r, float g, float b, float a) { this.r = r; this.g = g; this.b = b; this.a = a; }
+        public static Color Lerp(Color a, Color b, float t) { t = Mathf.Clamp01(t); return new Color(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t); }
         public static Color white => new Color(1, 1, 1, 1);
         public static Color black => new Color(0, 0, 0, 1);
     }
@@ -72,6 +77,9 @@ namespace UnityEngine
         public static int Clamp(int v, int a, int b) => Math.Max(a, Math.Min(b, v));
         public static float Clamp01(float v) => Clamp(v, 0, 1);
         public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
+        public static float Floor(float v) => MathF.Floor(v);
+        public static int CeilToInt(float v) => (int)MathF.Ceiling(v);
+        public static int RoundToInt(float v) => (int)MathF.Round(v);
         public static int FloorToInt(float v) => (int)MathF.Floor(v);
         public static float MoveTowards(float a, float b, float d) => MathF.Abs(b - a) <= d ? b : a + MathF.Sign(b - a) * d;
     }

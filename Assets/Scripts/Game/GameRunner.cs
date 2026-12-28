@@ -14,6 +14,7 @@ namespace HollowPlanet.Game
     {
         GameSim sim;
         Look look;
+        Lighting lighting;
         PilotControls controls;
         WorldView world;
         CockpitView cockpit;
@@ -51,8 +52,9 @@ namespace HollowPlanet.Game
             cam.fieldOfView = 72f;
             cam.allowHDR = false;
 
-            world = new WorldView(sim, look, worldRoot);
-            cockpit = new CockpitView(sim, look, ship, tracking);
+            lighting = new Lighting(worldRoot);
+            world = new WorldView(sim, look, lighting, worldRoot);
+            cockpit = new CockpitView(sim, look, lighting, ship, tracking);
             sound = new AudioDirector(sim, worldRoot, ship, eye);
             menu = new PauseMenu(() => centred = false);
 
@@ -68,12 +70,14 @@ namespace HollowPlanet.Game
         {
             Settings.Changed -= ApplySettings;
             controls.Dispose();
+            lighting.Dispose();
             Cursor.lockState = CursorLockMode.None;
         }
 
         void ApplySettings()
         {
             look.Apply();
+            lighting.Apply();
             cockpit.Repaint();
             cam.backgroundColor = Settings.Palette.Space;
         }
@@ -119,6 +123,7 @@ namespace HollowPlanet.Game
             ship.SetPositionAndRotation(sim.Ship.Pos, Quaternion.LookRotation(sim.Ship.Nose, sim.Ship.Roof));
             world.Draw(cam.transform.position);
             cockpit.Draw(input, sim.Hook.State == HookState.Idle && sim.Aboard < Tuning.Seats, BigText(), SmallText(), Sight());
+            lighting.Draw(cam.transform.position, ship.position);
             sound.Update(menu.Open);
             UpdateComfort(dt);
         }
@@ -128,7 +133,30 @@ namespace HollowPlanet.Game
         {
             Transform t = cam.transform;
             float half = headset ? 0.9f : Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            if (OneEye)
+            {
+                // A single eye sees less on the side of the nose, so ask the headset how much.
+                Matrix4x4 lens = cam.GetStereoProjectionMatrix(Settings.Eyes == 1 ? Camera.StereoscopicEye.Left : Camera.StereoscopicEye.Right);
+                float inside = lens.m00 > 0.01f ? (1f - Mathf.Abs(lens.m02)) / lens.m00 : half;
+                return new View { Eye = t.position + t.right * EyeOffset, Forward = t.forward, Right = t.right, Up = t.up, Height = half, Width = Mathf.Clamp(inside, 0.5f, half) };
+            }
             return new View { Eye = t.position, Forward = t.forward, Right = t.right, Up = t.up, Height = half, Width = headset ? 0.9f : half * cam.aspect };
+        }
+
+        bool OneEye { get { return headset && Settings.Eyes != 0; } }
+
+        /// <summary>Metres from the middle of the head to the eye in use. To the right is positive.</summary>
+        float EyeOffset
+        {
+            get
+            {
+                if (!OneEye) return 0f;
+                Vector3 l = cam.GetStereoViewMatrix(Camera.StereoscopicEye.Left).inverse.GetColumn(3), r = cam.GetStereoViewMatrix(Camera.StereoscopicEye.Right).inverse.GetColumn(3);
+                float apart = (r - l).magnitude;
+                // Before the first picture the headset may not know yet.
+                if (apart < 0.05f || apart > 0.08f) apart = 0.063f;
+                return Settings.Eyes == 1 ? -apart * 0.5f : apart * 0.5f;
+            }
         }
 
         Vector3 Pointing(PilotControls.Hand hand)
@@ -170,7 +198,8 @@ namespace HollowPlanet.Game
             if (flat.sqrMagnitude < 0.05f) return;
             Quaternion yaw = Quaternion.Inverse(Quaternion.LookRotation(flat, Vector3.up));
             tracking.localRotation = yaw;
-            tracking.localPosition = -(yaw * head);
+            // With one eye in use, that eye goes in the middle, so the aiming marks and the console line up for it.
+            tracking.localPosition = -(yaw * (head + rot * (Vector3.right * EyeOffset)));
             centred = true;
         }
 

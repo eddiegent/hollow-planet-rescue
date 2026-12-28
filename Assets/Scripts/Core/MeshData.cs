@@ -17,8 +17,10 @@ namespace HollowPlanet.Core
         public readonly List<Color> Colors = new List<Color>();
         public readonly List<Vector3> Outline = new List<Vector3>();
         public readonly List<int> Tris = new List<int>();
+        /// <summary>How open each corner is to the sky: 1 in the open, less in gaps. See Occlusion. Null until it is worked out.</summary>
+        public float[] Open;
 
-        public void Clear() { Verts.Clear(); Normals.Clear(); Colors.Clear(); Outline.Clear(); Tris.Clear(); }
+        public void Clear() { Open = null; Verts.Clear(); Normals.Clear(); Colors.Clear(); Outline.Clear(); Tris.Clear(); }
 
         public int Vert(Vector3 p, Vector3 n, Color c, Vector3 outline)
         {

@@ -528,6 +528,8 @@ static class Program
             last = a;
         }
         Check("glass shape can be filled from its middle", star);
+        var dials = new Instruments(); dials.DrawConsole(Palette.All[0]);
+        Check("the fixed part of the console stays light", Finite(dials.Console.Mesh) && dials.Console.Mesh.Verts.Count < 12000, dials.Console.Mesh.Verts.Count + " corners");
         float bend = 0;
         for (float x = -1600; x <= 1600; x += 40) for (float y = -500; y <= 500; y += 40)
             {
@@ -604,7 +606,7 @@ static class Program
     {
         var closed = new Dictionary<string, MeshData>
         {
-            {"lander", Models.Lander()}, {"mutant", Models.Mutant()}, {"person walking", Models.Human(false, 1)}, {"person in the air", Models.Human(true, 3)}, {"open hand", Models.Hand(true)}, {"closed hand", Models.Hand(false)},
+            {"lander", Models.Lander()}, {"mutant", Models.Mutant()}, {"lander far away", Models.Lander(true)}, {"mutant far away", Models.Mutant(true)}, {"person far away", Models.Human(false, 1, true)}, {"person walking", Models.Human(false, 1)}, {"person in the air", Models.Human(true, 3)}, {"open hand", Models.Hand(true)}, {"closed hand", Models.Hand(false)},
             {"laser", Models.Laser()}, {"enemy shot", Models.EnemyShot()}, {"ball", Models.Ball(3)}, {"bomb button", Models.BombCap()}, {"throttle", Models.Throttle()}, {"pad", Models.Pad(18, 186)}, {"shelter", Models.Shelter(7.5f)}
         };
         foreach (var kv in closed)
@@ -614,6 +616,14 @@ static class Program
             for (int i = 0; i < m.Tris.Count; i += 3) vol += Vector3.Dot(m.Verts[m.Tris[i]], Vector3.Cross(m.Verts[m.Tris[i + 1]], m.Verts[m.Tris[i + 2]])) / 6;
             Check("mesh " + kv.Key, vol > 0 && Finite(m), m.Tris.Count / 3 + " triangles");
         }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        MeshData shaded = Occlusion.Bake(Models.Lander(), 1.3f), plain = Occlusion.Bake(Models.Ball(3), 1f);
+        Check("gaps are darker than open hull", shaded.Open.Min() < 0.5f && shaded.Open.Max() > 0.99f && plain.Open.Min() > 0.99f, "darkest " + shaded.Open.Min().ToString("0.00") + ", " + clock.ElapsedMilliseconds + " ms");
+        var step = Models.Human(true, 5); Occlusion.Share(step, Occlusion.Bake(Models.Human(false, 0), 0.45f), 0.45f);
+        Check("every step of a person has the same corners", step.Open.Length == Models.Human(false, 0).Verts.Count && step.Verts.Count == step.Open.Length, step.Verts.Count + " corners");
+        byte[] hull = HullTexture.Build(256, 4); int seams = 0;
+        for (int i = 1; i < hull.Length; i += 4) if (hull[i] > 128) seams++;
+        Check("hull texture has seams, and not too many", seams > 600 && seams < 256 * 256 / 8, seams + " of " + 256 * 256 + " dots");
         var shape = new PlanetShape(5);
         List<MeshData> planet = Models.Planet(shape, 32);
         int bad = 0; float gap = 0;

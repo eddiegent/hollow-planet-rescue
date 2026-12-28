@@ -68,6 +68,31 @@ namespace HollowPlanet.Core
         public void Fill(float cx, float cy, Color middle, Color edge)
         {
             var m = new Vector2(cx, cy);
+            int n = path.Count;
+            if (curved && n > 40)
+            {
+                // A big shape with many corners is filled in rings, which takes far fewer triangles than long thin ones.
+                float reach = 0f;
+                foreach (Vector2 p in path) reach = Mathf.Max(reach, Far(p, m));
+                int rings = Mathf.CeilToInt(reach / longest), first = Mesh.Verts.Count;
+                for (int r = 1; r <= rings; r++)
+                {
+                    float k = (float)r / rings;
+                    foreach (Vector2 p in path) Put(new Vector2(cx + (p.x - cx) * k, cy + (p.y - cy) * k), Color.Lerp(middle, edge, k));
+                }
+                int hub = Put(m, middle);
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    Mesh.Face(hub, first + i, first + j);
+                    for (int r = 1; r < rings; r++)
+                    {
+                        int a = first + (r - 1) * n, b = first + r * n;
+                        Mesh.Face(a + i, b + i, b + j); Mesh.Face(a + i, b + j, a + j);
+                    }
+                }
+                return;
+            }
             for (int i = 0; i < path.Count; i++) Tri(m, path[i], path[(i + 1) % path.Count], middle, edge, edge);
         }
 

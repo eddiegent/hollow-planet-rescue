@@ -25,6 +25,7 @@ Shader "HollowPlanet/Moon"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+            #include "Eyes.cginc"
             #include "Light.cginc"
 
             struct appdata
@@ -48,7 +49,7 @@ Shader "HollowPlanet/Moon"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_INITIALIZE_OUTPUT(v2f, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                o.pos = UnityObjectToClipPos(v.vertex);
+                o.pos = ForThisEye(UnityObjectToClipPos(v.vertex));
                 o.cave = v.color;
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.normal = UnityObjectToWorldNormal(v.normal);

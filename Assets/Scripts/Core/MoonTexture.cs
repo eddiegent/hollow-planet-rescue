@@ -62,10 +62,10 @@ namespace HollowPlanet.Core
             return bytes;
         }
 
-        static byte Pack(float v) { return (byte)(Mathf.Clamp01(v) * 255f + 0.5f); }
-        static int Wrap(int i, int n) { return (i % n + n) % n; }
+        internal static byte Pack(float v) { return (byte)(Mathf.Clamp01(v) * 255f + 0.5f); }
+        internal static int Wrap(int i, int n) { return (i % n + n) % n; }
 
-        static float Sample(float[] g, int n, float x, float y)
+        internal static float Sample(float[] g, int n, float x, float y)
         {
             int i = Mathf.FloorToInt(x), j = Mathf.FloorToInt(y);
             float u = Geo.Smooth(0f, 1f, x - i), v = Geo.Smooth(0f, 1f, y - j);

@@ -18,14 +18,18 @@ namespace HollowPlanet.Game
         public bool Open;
         readonly List<Item> items = new List<Item>();
         int index;
+        static readonly string[] Views = { "BOTH EYES", "LEFT EYE", "RIGHT EYE" };
 
         public PauseMenu(Action recentre)
         {
             Add("RESUME", null, d => { if (d == 0) Open = false; });
             Add("COLOURS", () => Settings.Palette.Name, d => Settings.PaletteIndex = Wrap(Settings.PaletteIndex + Dir(d), Palette.All.Length));
             Add("OUTLINES", () => Settings.Outline.ToString(), d => Settings.Outline = Wrap(Settings.Outline - 1 + Dir(d), 5) + 1);
+            Add("REFLECTIONS", () => Settings.Reflections ? "ON" : "OFF", d => Settings.Reflections = !Settings.Reflections);
+            Add("SHADOWS", () => Settings.Shadows ? "ON" : "OFF", d => Settings.Shadows = !Settings.Shadows);
             Add("RADAR ICONS", () => Settings.RadarIcons.ToString(), d => Settings.RadarIcons = Wrap(Settings.RadarIcons - 1 + Dir(d), 5) + 1);
             Add("COMFORT SHADE", () => Settings.Vignette == 0 ? "OFF" : Settings.Vignette.ToString(), d => Settings.Vignette = Wrap(Settings.Vignette + Dir(d), 4));
+            Add("HEADSET VIEW", () => Views[Mathf.Clamp(Settings.Eyes, 0, 2)], d => { Settings.Eyes = Wrap(Settings.Eyes + Dir(d), 3); recentre(); });
             Add("INVERT PITCH", () => Settings.InvertPitch ? "ON" : "OFF", d => Settings.InvertPitch = !Settings.InvertPitch);
             Add("VOLUME", () => Settings.Volume.ToString(), d => Settings.Volume = Wrap(Settings.Volume + Dir(d), 11));
             Add("RECENTRE VIEW", null, d => { if (d == 0) recentre(); });

@@ -15,6 +15,9 @@ namespace HollowPlanet.Game
         public static int Vignette = PlayerPrefs.GetInt("vignette", 2);        // 0 to 3
         public static int Volume = PlayerPrefs.GetInt("volume", 8);            // 0 to 10
         public static bool InvertPitch = PlayerPrefs.GetInt("invert", 0) == 1;
+        public static bool Reflections = PlayerPrefs.GetInt("reflections", 1) == 1;
+        public static bool Shadows = PlayerPrefs.GetInt("shadows", 1) == 1;
+        public static int Eyes = PlayerPrefs.GetInt("eyes", 0);                // in a headset: 0 both, 1 left, 2 right
         public static int HighScore = PlayerPrefs.GetInt("highScore", 0);
 
         public static Palette Palette { get { return Palette.All[Mathf.Clamp(PaletteIndex, 0, Palette.All.Length - 1)]; } }
@@ -29,6 +32,9 @@ namespace HollowPlanet.Game
             PlayerPrefs.SetInt("vignette", Vignette);
             PlayerPrefs.SetInt("volume", Volume);
             PlayerPrefs.SetInt("invert", InvertPitch ? 1 : 0);
+            PlayerPrefs.SetInt("reflections", Reflections ? 1 : 0);
+            PlayerPrefs.SetInt("shadows", Shadows ? 1 : 0);
+            PlayerPrefs.SetInt("eyes", Eyes);
             PlayerPrefs.SetInt("highScore", HighScore);
             PlayerPrefs.Save();
             if (Changed != null) Changed();

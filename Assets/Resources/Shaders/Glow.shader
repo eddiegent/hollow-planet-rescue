@@ -29,6 +29,7 @@ Shader "HollowPlanet/Glow"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+            #include "Eyes.cginc"
 
             struct appdata
             {
@@ -50,7 +51,7 @@ Shader "HollowPlanet/Glow"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_INITIALIZE_OUTPUT(v2f, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                o.pos = UnityObjectToClipPos(v.vertex);
+                o.pos = ForThisEye(UnityObjectToClipPos(v.vertex));
                 float4 c = v.color;
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c.rgb = lerp(c.rgb, GammaToLinearSpace(c.rgb), _Painted);

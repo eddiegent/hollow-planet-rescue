@@ -67,6 +67,13 @@ namespace HollowPlanet.Core
             return new Vector3(Vector3.Dot(t, right) * side, Mathf.Cos(spread), Vector3.Dot(t, ahead) * side);
         }
 
+        /// <summary>Towards the sun, or towards the lamps deep underground. The same sum as in Light.cginc.</summary>
+        public static Vector3 Sun(Vector3 pos)
+        {
+            Vector3 up = pos.normalized, side = Vector3.Cross(up, new Vector3(0.36f, 0.80f, 0.48f));
+            return Vector3.Lerp(up + side * 0.25f, (up * 0.5f + side).normalized, Smooth(236f, 252f, pos.magnitude)).normalized;
+        }
+
         public static float SegmentDistance(Vector3 a, Vector3 b, Vector3 p)
         {
             Vector3 ab = b - a;

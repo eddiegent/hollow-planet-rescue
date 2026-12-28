@@ -76,17 +76,24 @@ The instruments use symbols and numbers instead of words. Everywhere you look, a
 
 ## Made for colour-blind players
 
-Colour is never the only clue. Every object has its own shape, movement and sound, and a bright outline. There are three palettes, including one with no colour at all. The tests check contrast under simulated protanopia, deuteranopia and tritanopia. The pause menu has the palettes, outline thickness and radar icon size.
+Colour is never the only clue. Every object has its own shape, movement and sound, and a bright outline that fades away when you are close enough not to need it. Outline 4 or 5 keeps it on at every distance. There are three palettes, including one with no colour at all. The tests check contrast under simulated protanopia, deuteranopia and tritanopia. The pause menu has the palettes, outline thickness and radar icon size.
 
 ## Comfort
 
 The ship never rolls, the cockpit frame stays still in your view, and the edges of the view darken as you turn. You can change that shading in the pause menu.
+
+## Looks and speed
+
+The ships, the bases and the cockpit reflect the moon around them and cast shadows on themselves. The pause menu can turn reflections and shadows off, one at a time, if the picture is not smooth.
+
+**Headset view** in the same menu draws for both eyes, the left eye only or the right eye only. With one eye, that eye is put in the middle of the cockpit and the other display stays black. The headset then has close to half as many dots to work out.
 
 ## How the code is organised
 
 - `Assets/Scripts/Core`: the rules, models, instruments, sounds and palettes. **`Tuning.cs` holds every number that affects how the game feels.**
 - `Assets/Scripts/Game`: drawing, sound playback, controls, cockpit and menu.
 - `Assets/Scripts/Core/Cave.cs`: the shape of the caves. The walls you see and the walls you hit come from the same formula.
+- `Assets/Scripts/Game/Lighting.cs`: the pictures used for reflections and shadows.
 - `Assets/Resources/Shaders`: the moon, the ships and people, and the lights.
 - `Assets/Editor`: automatic project setup.
 - `Tools/SimTests`: tests that run without Unity. With the .NET 8 SDK: `dotnet run --project Tools/SimTests`. Add part names to run only some, for example `-- caves bases`.

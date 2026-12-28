@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HollowPlanet.Core;
 using UnityEngine;
 
@@ -10,6 +11,8 @@ namespace HollowPlanet.Game
 
         readonly GameSim sim;
         readonly Look look;
+        readonly Lighting lighting;
+        readonly List<Transform> casters = new List<Transform>();
         readonly Targeting aim = new Targeting();
         readonly Transform ship, hud, bombCap, throttle, gloveL, gloveR;
         readonly Mesh console, screens, hudMesh;
@@ -18,10 +21,11 @@ namespace HollowPlanet.Game
         float bombPress, pointsTime;
         bool bombArmed = true;
 
-        public CockpitView(GameSim sim, Look look, Transform ship, Transform tracking)
+        public CockpitView(GameSim sim, Look look, Lighting lighting, Transform ship, Transform tracking)
         {
-            this.sim = sim; this.look = look; this.ship = ship;
-            Look.Thing("Cockpit", ship, Look.ToMesh(Models.Cockpit(), "Cockpit"), look.Cockpit);
+            this.sim = sim; this.look = look; this.lighting = lighting; this.ship = ship;
+            Mesh shell = Look.ToMesh(Occlusion.Bake(Models.Cockpit(), 0.22f), "Cockpit");
+            Look.Thing("Cockpit", ship, shell, look.Cockpit);
             console = new Mesh();
             Look.Thing("Console", ship, console, look.Console);
             screens = Look.Canvas("Screens");
@@ -31,9 +35,9 @@ namespace HollowPlanet.Game
 
             button = Dashboard.Mount(Dashboard.ButtonSpot);
             lever = Dashboard.Mount(Dashboard.ThrottleSpot);
-            bombCap = Look.Thing("Bomb button", ship, Look.ToMesh(Models.BombCap(), "Bomb button"), look.BombCap).transform;
+            bombCap = Look.Thing("Bomb button", ship, Look.ToMesh(Occlusion.Bake(Models.BombCap(), 0.03f), "Bomb button"), look.BombCap).transform;
             bombCap.localRotation = Quaternion.LookRotation(button.Z, button.Y);
-            throttle = Look.Thing("Throttle", ship, Look.ToMesh(Models.Throttle(), "Throttle"), look.Cockpit).transform;
+            throttle = Look.Thing("Throttle", ship, Look.ToMesh(Occlusion.Bake(Models.Throttle(), 0.03f), "Throttle"), look.Cockpit).transform;
             throttle.localPosition = lever.O;
 
             score = new Label("Score", ship, new Vector3(0f, 0.405f, 1.0f), 0.045f, look.Text, true, -20f);
@@ -41,10 +45,11 @@ namespace HollowPlanet.Game
             message = new Label("Message", ship, new Vector3(0f, 0.32f, 2.6f), 0.13f, look.Text, true);
             hint = new Label("Hint", ship, new Vector3(0f, -0.05f, 2.6f), 0.06f, look.Text, true);
 
-            gloveL = Look.Thing("Left glove", tracking, Look.ToMesh(Models.Hand(true), "Left glove"), look.Hand).transform;
-            gloveR = Look.Thing("Right glove", tracking, Look.ToMesh(Models.Hand(false), "Right glove"), look.Hand).transform;
+            gloveL = Look.Thing("Left glove", tracking, Look.ToMesh(Occlusion.Bake(Models.Hand(true), 0.5f), "Left glove"), look.Hand).transform;
+            gloveR = Look.Thing("Right glove", tracking, Look.ToMesh(Occlusion.Bake(Models.Hand(false), 0.5f), "Right glove"), look.Hand).transform;
             gloveL.localScale = new Vector3(-0.045f, 0.045f, 0.045f) * 0.9f;
             gloveR.localScale = Vector3.one * 0.04f;
+            foreach (Transform t in new[] { ship.Find("Cockpit"), bombCap, throttle, gloveL, gloveR }) casters.Add(t);
             Repaint();
         }
 
@@ -121,6 +126,8 @@ namespace HollowPlanet.Game
             // The lever follows your speed, tipping about its foot.
             float speed = Mathf.Clamp(Vector3.Dot(sim.Ship.Velocity, sim.Ship.Nose) / Tuning.MaxSpeed, -0.3f, 1f);
             throttle.localRotation = Quaternion.LookRotation(lever.Z, lever.Y) * Quaternion.Euler(-28f + 56f * speed, 0f, 0f);
+            foreach (Transform t in casters)
+                if (t.gameObject.activeSelf) lighting.Casters.Add(new Lighting.Caster { At = t, Shape = t.GetComponent<MeshFilter>().sharedMesh, Reach = 0.1f });
         }
     }
 }

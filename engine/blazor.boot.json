@@ -1,0 +1,24 @@
+{
+  "mainAssemblyName": "HollowPlanet",
+  "resources": {
+    "hash": "sha256-OS51QxE9LMn+CKWs27gEZkUsJlf7eGOtz+e3Hlpn1NI=",
+    "jsModuleNative": {
+      "dotnet.native.8.0.34.x77w5wnawx.js": "sha256-LwOTOqazX6nM6pC/3LkBXmvPIxeb0ODg7hFuRS3CVSk="
+    },
+    "jsModuleRuntime": {
+      "dotnet.runtime.8.0.34.8s0kggyei6.js": "sha256-yfeZF+44sm5Vmntzx5cJUWTQnreqOew1wNJPII7IWP4="
+    },
+    "wasmNative": {
+      "dotnet.native.wasm": "sha256-QhEmCx2vEwfn9KA3Erqyl9b6gW0AKyN636Sre/Gb4v8="
+    },
+    "assembly": {
+      "HollowPlanet.wasm": "sha256-LDNeOP8vtgiKDeR+AFzh8v1VzlX7FqRfKlcXaTTM+nk=",
+      "System.Private.CoreLib.wasm": "sha256-oEK2bfRphcdSMfWj74A7V7ilCJAOnH17a44V5CT34Tw=",
+      "System.Runtime.InteropServices.JavaScript.wasm": "sha256-hMmizoevnJS2unaIn07FA9ptH2vgoxxhikkk4TVcv6U="
+    }
+  },
+  "cacheBootResources": true,
+  "debugLevel": 0,
+  "linkerEnabled": true,
+  "globalizationMode": "invariant"
+}

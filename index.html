@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hollow Planet Rescue</title>
+<meta name="description" content="Fly around a small, cratered moon and through its caves, shoot the alien ships and rescue the people. Plays in the browser of a Meta Quest, a computer, a phone or a tablet.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<canvas id="view" aria-label="View from the cockpit"></canvas>
+<div id="shade"></div>
+
+<div id="touch" hidden>
+  <div id="throttle" class="pad" role="slider" aria-label="Speed" aria-valuemin="-35" aria-valuemax="100" aria-valuenow="50"><i id="zero"></i><i id="knob"></i></div>
+  <button id="fire" class="act" aria-label="Shoot"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="11"/><path d="M24 4v12M24 32v12M4 24h12M32 24h12"/></svg></button>
+  <button id="hand" class="act" aria-label="Launch the hand"><svg viewBox="0 0 48 48"><path d="M24 44V28M24 28c-9 0-13-7-11-17M24 28c9 0 13-7 11-17M13 11l6 5M35 11l-6 5M24 28V13"/></svg></button>
+  <button id="bomb" class="act" aria-label="Smart bomb"><svg viewBox="0 0 48 48"><circle cx="21" cy="29" r="13" class="full"/><path d="M30 19l6-7M36 12l5-2M36 12l1 6M36 12l-4-5"/></svg></button>
+  <button id="flip" class="act" aria-label="Turn around"><svg viewBox="0 0 48 48"><path d="M14 40V20a10 10 0 0 1 20 0v14M26 28l8 9 8-9"/></svg></button>
+  <div id="stick"><i></i></div>
+  <button id="level" class="act" aria-label="Make this position straight ahead" hidden><svg viewBox="0 0 48 48"><path d="M4 24h9M35 24h9M24 4v5M24 39v5"/><rect x="15" y="15" width="18" height="18" rx="3"/></svg></button>
+</div>
+<button id="pause" class="act" aria-label="Pause" hidden><svg viewBox="0 0 48 48"><path d="M17 12v24M31 12v24"/></svg></button>
+
+<main id="title" class="sheet">
+  <h1>Hollow Planet <br>Rescue</h1>
+  <p id="result"></p>
+  <div id="how">
+    <dl class="left"><dt>Left thumb</dt><dd>Slide the lever for speed. It stays where you leave it.</dd><dd><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="11"/><path d="M24 4v12M24 32v12M4 24h12M32 24h12"/></svg>Shoot. Hold it down.</dd><dd><svg viewBox="0 0 48 48"><path d="M24 44V28M24 28c-9 0-13-7-11-17M24 28c9 0 13-7 11-17M13 11l6 5M35 11l-6 5M24 28V13"/></svg>Catch a falling person.</dd></dl>
+    <dl class="right"><dt id="steerHead">Right thumb</dt><dd id="steerHow">Put it anywhere on the right and slide to steer.</dd><dd id="levelHow" hidden><svg viewBox="0 0 48 48"><path d="M4 24h9M35 24h9M24 4v5M24 39v5"/><rect x="15" y="15" width="18" height="18" rx="3"/></svg>Make this position straight ahead.</dd><dd><svg viewBox="0 0 48 48"><circle cx="21" cy="29" r="13" class="full"/><path d="M30 19l6-7M36 12l5-2M36 12l1 6M36 12l-4-5"/></svg>Smart bomb.</dd><dd><svg viewBox="0 0 48 48"><path d="M14 40V20a10 10 0 0 1 20 0v14M26 28l8 9 8-9"/></svg>Turn around.</dd></dl>
+  </div>
+  <fieldset id="steerBy" hidden><legend>Steer by</legend><label><input type="radio" name="steer" value="tilt"><span>Tilt</span></label><label><input type="radio" name="steer" value="thumb"><span>Thumb</span></label></fieldset>
+  <p id="note" role="status"></p>
+  <ul id="worn"><li><b>Left stick</b>Fly forward, back and sideways</li><li><b>Right stick</b>Steer. Click it to centre the view</li><li><b>Right trigger</b>Shoot where you point</li><li><b>Left trigger</b>Launch the hand</li><li><b>X</b>Smart bomb, or slap the yellow button</li><li><b>A</b>Turn around</li><li><b>Y</b>Pause and settings</li></ul>
+  <button class="vr">Play in the headset</button>
+  <button id="play" disabled><span id="playText">Loading</span><i id="bar"></i></button>
+  <p id="keys">Keyboard: W and S for speed, A and D sideways, mouse or arrows to steer, left click or Ctrl to shoot, right click or E for the hand, B for a bomb, Space to turn around. A gamepad works too.</p>
+  <p id="turn">Turn the screen sideways for a wider view.</p>
+</main>
+
+<section id="menu" class="sheet" hidden>
+  <h2>Paused</h2>
+  <label>Colours<select id="palette"><option value="0">Blue and gold</option><option value="1">High contrast</option><option value="2">Shades only</option></select></label>
+  <label>Outlines<input id="outline" type="range" min="1" max="5" step="1"></label>
+  <label id="steerRow">Steer by<select id="steer"><option value="tilt">Tilt</option><option value="thumb">Thumb</option></select></label>
+  <label id="tiltRow">Tilt strength<input id="tilting" type="range" min="4" max="16" step="1"></label>
+  <label id="thumbRow">Thumb strength<input id="turning" type="range" min="4" max="14" step="1"></label>
+  <label>Sound<input id="volume" type="range" min="0" max="10" step="1"></label>
+  <label id="eyesRow">Headset view<select id="eyes"><option value="0">Both eyes</option><option value="1">Left eye</option><option value="2">Right eye</option></select></label>
+  <label class="tick"><input id="reflections" type="checkbox">Reflections</label>
+  <label class="tick"><input id="shadows" type="checkbox">Shadows</label>
+  <label class="tick"><input id="invert" type="checkbox">Swap climb and dive</label>
+  <label class="tick"><input id="curve" type="checkbox">Nose follows the moon's curve</label>
+  <p id="menuNote" role="status"></p>
+  <div class="row"><button id="resume">Carry on</button><button class="vr">Headset</button><button id="again" class="quiet">Start again</button></div>
+  <p id="rate"></p>
+</section>
+
+<p id="oops" role="alert" hidden></p>
+<script>
+function oops(e) {
+  const p = document.getElementById('oops');
+  if (!p.hidden) return;
+  p.hidden = false;
+  p.textContent = 'Something went wrong: ' + (e?.message || e) + '. Please reload the page. If it keeps happening, send a picture of this.';
+}
+addEventListener('error', e => oops(e.error || e.message || (e.target.src || 'a file') + ' did not load'), true);
+addEventListener('unhandledrejection', e => oops(e.reason));
+</script>
+<script src="three.min.js"></script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

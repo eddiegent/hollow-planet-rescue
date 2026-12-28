@@ -23,3 +23,8 @@
 /Tools/**/bin/
 /Tools/**/obj/
 /Tools/**/out/
+# The browser version
+!/Web/**/*.csproj
+/Web/**/bin/
+/Web/**/obj/
+/Web/**/out/

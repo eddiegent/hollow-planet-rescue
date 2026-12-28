@@ -47,8 +47,8 @@ namespace HollowPlanet.Game
 
             gloveL = Look.Thing("Left glove", tracking, Look.ToMesh(Occlusion.Bake(Models.Hand(true), 0.5f), "Left glove"), look.Hand).transform;
             gloveR = Look.Thing("Right glove", tracking, Look.ToMesh(Occlusion.Bake(Models.Hand(false), 0.5f), "Right glove"), look.Hand).transform;
-            gloveL.localScale = new Vector3(-0.045f, 0.045f, 0.045f) * 0.9f;
-            gloveR.localScale = Vector3.one * 0.04f;
+            gloveL.localScale = Vector3.one * 0.0405f;
+            gloveR.localScale = new Vector3(-0.04f, 0.04f, 0.04f); // the hand is modelled as a left one
             foreach (Transform t in new[] { ship.Find("Cockpit"), bombCap, throttle, gloveL, gloveR }) casters.Add(t);
             Repaint();
         }

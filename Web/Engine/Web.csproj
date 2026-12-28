@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>HollowPlanet</AssemblyName><InvariantGlobalization>true</InvariantGlobalization><UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <RunAOTCompilation>true</RunAOTCompilation><PublishTrimmed>true</PublishTrimmed><TrimMode>full</TrimMode><WasmStripILAfterAOT>true</WasmStripILAfterAOT>
+    <WasmEnableThreads>false</WasmEnableThreads><EventSourceSupport>false</EventSourceSupport><DebuggerSupport>false</DebuggerSupport><InvariantTimezone>true</InvariantTimezone>
+    <EmccInitialHeapSize>67108864</EmccInitialHeapSize><NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="$(MSBuildThisFileDirectory)../../Assets/Scripts/Core/**/*.cs" LinkBase="Core" Exclude="$(MSBuildThisFileDirectory)../../Assets/Scripts/Core/Entities.cs" /><Compile Include="$(MSBuildThisFileDirectory)../../Tools/SimTests/UnityMath.cs" /></ItemGroup>
+</Project>
